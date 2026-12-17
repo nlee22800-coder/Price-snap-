@@ -17,108 +17,156 @@ HTML_PAGE = """<!DOCTYPE html>
   <title>PriceSnap</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Outfit:wght@400;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
   <style>
     :root {
+      --bg-top: #12264a;
       --bg-dark: #081226;
       --card-bg: #10203d;
       --drop-bg: #0b1730;
-      --border-blue: #2b4c7e;
-      --light-blue: #7dd3fc;
-      --bright-blue: #e0f2fe;
+      --border-col: #2b4c7e;
+      --accent: #7dd3fc;
+      --bright: #e0f2fe;
       --warn-amber: #fde68a;
+      --font-main: 'Caveat', 'Comic Sans MS', cursive;
+      --base-size: 25px;
+      --card-blur: none;
     }
-    * { box-sizing: border-box; font-family: 'Caveat', cursive; color: var(--light-blue); }
+
+    body[data-theme="neon"] {
+      --bg-top: #09262a; --bg-dark: #040d10; --card-bg: #0a1b1f;
+      --drop-bg: #061216; --border-col: #164e63; --accent: #22d3ee; --bright: #ecfeff;
+    }
+    body[data-theme="purple"] {
+      --bg-top: #261447; --bg-dark: #0d071a; --card-bg: #190e30;
+      --drop-bg: #110922; --border-col: #4c1d95; --accent: #c4b5fd; --bright: #f5f3ff;
+    }
+    body[data-theme="emerald"] {
+      --bg-top: #0b2b22; --bg-dark: #04120e; --card-bg: #0b1f19;
+      --drop-bg: #061611; --border-col: #065f46; --accent: #6ee7b7; --bright: #ecfdf5;
+    }
+    body[data-theme="sunset"] {
+      --bg-top: #38182e; --bg-dark: #140912; --card-bg: #24101f;
+      --drop-bg: #190a15; --border-col: #831843; --accent: #fda4af; --bright: #fff1f2;
+    }
+
+    body[data-font="modern"] { --font-main: 'Outfit', system-ui, -apple-system, sans-serif; --base-size: 18px; }
+    body[data-font="mono"] { --font-main: 'Space Mono', ui-monospace, monospace; --base-size: 15px; }
+
+    body[data-style="glass"] {
+      --card-bg: rgba(16, 32, 61, 0.58);
+      --drop-bg: rgba(11, 23, 48, 0.52);
+      --card-blur: blur(12px);
+    }
+
+    * { box-sizing: border-box; font-family: var(--font-main); color: var(--accent); transition: background 0.2s, border-color 0.2s, transform 0.15s; }
     body {
-      margin: 0; padding: 22px 16px 68px;
-      background: radial-gradient(circle at top, #12264a, var(--bg-dark));
-      min-height: 100vh; font-size: 25px; line-height: 1.9;
+      margin: 0; padding: 22px 16px 72px;
+      background: radial-gradient(circle at top, var(--bg-top), var(--bg-dark) 68%);
+      min-height: 100vh; font-size: var(--base-size); line-height: 1.75;
     }
-    .container { max-width: 740px; margin: 0 auto; }
-    header { text-align: center; margin-bottom: 20px; }
-    h1 { font-size: 54px; margin: 0 0 4px; line-height: 1.15; color: var(--bright-blue); }
-    .subtitle { font-size: 25px; line-height: 1.7; opacity: 0.9; }
+    .container { max-width: 760px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 22px; }
+    .badge {
+      display: inline-block; padding: 4px 14px; border-radius: 999px;
+      border: 1px solid var(--border-col); background: var(--drop-bg);
+      font-size: 0.72em; letter-spacing: 0.04em; margin-bottom: 6px; color: var(--bright);
+    }
+    h1 {
+      font-size: 2.3em; margin: 0 0 4px; line-height: 1.1; color: var(--bright);
+      text-shadow: 0 0 24px rgba(125, 211, 252, 0.22);
+    }
+    .subtitle { font-size: 0.96em; opacity: 0.9; }
     .top-bar {
-      display: flex; justify-content: space-between; align-items: center;
-      gap: 12px; margin-bottom: 18px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; margin-bottom: 18px;
     }
+    .top-actions { display: flex; gap: 10px; align-items: center; }
     select.curr-select {
-      background: var(--card-bg); border: 1.5px solid var(--light-blue);
-      border-radius: 12px; padding: 8px 14px; font-size: 24px;
-      color: var(--bright-blue); cursor: pointer;
+      background: var(--card-bg); border: 1.5px solid var(--accent);
+      border-radius: 12px; padding: 8px 14px; font-size: 0.92em;
+      color: var(--bright); cursor: pointer;
     }
     .card {
-      background: var(--card-bg); border: 1.5px solid var(--border-blue);
-      border-radius: 18px; padding: 24px; margin-bottom: 24px;
+      background: var(--card-bg); border: 1.5px solid var(--border-col);
+      backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur);
+      border-radius: 20px; padding: 24px; margin-bottom: 22px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
     }
     .drop-zone {
-      background: var(--drop-bg); border: 2.5px dashed var(--light-blue);
-      border-radius: 16px; min-height: 220px; padding: 24px 18px;
+      background: var(--drop-bg); border: 2.5px dashed var(--accent);
+      border-radius: 16px; min-height: 210px; padding: 24px 18px;
       display: flex; flex-direction: column; align-items: center;
       justify-content: center; text-align: center; cursor: pointer;
     }
-    .drop-zone.dragover { background: #142a52; border-color: var(--bright-blue); }
-    .drop-title { font-size: 32px; font-weight: 700; line-height: 1.5; color: var(--bright-blue); }
-    .drop-hint { font-size: 23px; line-height: 1.65; opacity: 0.88; margin-top: 6px; }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--bright); transform: translateY(-2px);
+      box-shadow: 0 0 24px rgba(125, 211, 252, 0.16);
+    }
+    .drop-title { font-size: 1.25em; font-weight: 700; color: var(--bright); }
+    .drop-hint { font-size: 0.9em; opacity: 0.85; margin-top: 6px; }
     .hint-input {
-      width: 100%; margin-top: 16px; padding: 10px 14px;
-      background: var(--drop-bg); border: 1.5px solid var(--border-blue);
-      border-radius: 12px; font-size: 24px; color: var(--bright-blue);
+      width: 100%; margin-top: 16px; padding: 11px 14px;
+      background: var(--drop-bg); border: 1.5px solid var(--border-col);
+      border-radius: 12px; font-size: 0.94em; color: var(--bright);
     }
-    .hint-input::placeholder { color: var(--light-blue); opacity: 0.6; }
-    .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
+    .hint-input::placeholder { color: var(--accent); opacity: 0.6; }
+    .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
     button {
-      background: var(--drop-bg); border: 1.5px solid var(--light-blue);
-      border-radius: 12px; padding: 10px 14px; font-size: 25px;
-      font-weight: 600; line-height: 1.4; cursor: pointer;
+      background: var(--drop-bg); border: 1.5px solid var(--accent);
+      border-radius: 12px; padding: 9px 14px; font-size: 0.94em;
+      font-weight: 600; line-height: 1.35; cursor: pointer;
     }
-    button:hover, button:active { background: var(--light-blue); color: var(--bg-dark); }
+    button:hover, button:active { background: var(--accent); color: var(--bg-dark); transform: translateY(-1px); }
     .snap-main-btn {
-      width: 100%; margin-top: 18px; padding: 12px 16px; font-size: 29px;
-      font-weight: 700; background: var(--light-blue); color: var(--bg-dark); border-radius: 14px;
+      width: 100%; margin-top: 18px; padding: 12px 16px; font-size: 1.12em;
+      font-weight: 700; background: var(--accent); color: var(--bg-dark); border-radius: 14px;
     }
     .preview-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
     .preview-item {
-      position: relative; width: 110px; height: 110px; border-radius: 12px;
-      overflow: hidden; border: 1.5px solid var(--light-blue);
+      position: relative; width: 108px; height: 108px; border-radius: 12px;
+      overflow: hidden; border: 1.5px solid var(--accent);
     }
     .preview-item img { width: 100%; height: 100%; object-fit: cover; }
     .remove-btn {
       position: absolute; top: 4px; right: 4px; padding: 0 8px;
-      font-size: 20px; line-height: 1.3; background: rgba(8, 18, 38, 0.9); border-radius: 8px;
+      font-size: 0.8em; background: rgba(8, 18, 38, 0.9); border-radius: 8px; color: #fff;
     }
     #cameraBox { display: none; margin-top: 16px; text-align: center; }
-    video { width: 100%; max-height: 280px; border-radius: 12px; border: 1.5px solid var(--light-blue); background: #000; }
-    .spaced-line { font-size: 27px; line-height: 1.95; margin: 14px 0; color: var(--bright-blue); }
-    .spaced-sub { font-size: 24px; line-height: 1.9; margin: 12px 0 20px; color: var(--light-blue); }
+    #camStatus { font-size: 0.88em; color: var(--warn-amber); margin-top: 8px; display: none; }
+    video { width: 100%; max-height: 300px; border-radius: 14px; border: 2px solid var(--accent); background: #000; object-fit: cover; }
+    .custom-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+    .custom-label { font-size: 0.86em; color: var(--bright); margin-bottom: 4px; display: block; }
+    .spaced-line { font-size: 1.1em; line-height: 1.7; margin: 12px 0; color: var(--bright); font-weight: 700; }
+    .spaced-sub { font-size: 0.95em; line-height: 1.75; margin: 10px 0 16px; color: var(--accent); }
     .info-box {
-      background: var(--drop-bg); border: 1.5px solid var(--border-blue);
-      border-radius: 14px; padding: 16px 18px; margin: 18px 0;
+      background: var(--drop-bg); border: 1.5px solid var(--border-col);
+      border-radius: 14px; padding: 15px 18px; margin: 16px 0;
     }
     .risk-box {
       background: rgba(251, 191, 36, 0.08); border: 1.5px dashed var(--warn-amber);
-      border-radius: 14px; padding: 16px 18px; margin: 18px 0;
+      border-radius: 14px; padding: 15px 18px; margin: 16px 0;
     }
-    .risk-title { color: var(--warn-amber); font-weight: 700; font-size: 26px; }
+    .risk-title { color: var(--warn-amber); font-weight: 700; font-size: 1.05em; }
     .store-link {
-      display: inline-block; margin-top: 8px; font-size: 25px;
-      font-weight: 700; color: var(--bright-blue); text-decoration: underline;
+      display: inline-block; margin-top: 6px; font-size: 0.95em;
+      font-weight: 700; color: var(--bright); text-decoration: underline;
     }
     .hist-item {
       display: flex; justify-content: space-between; align-items: center; gap: 12px;
-      background: var(--drop-bg); border: 1.5px solid var(--border-blue);
-      border-radius: 14px; padding: 12px 16px; margin-bottom: 14px;
+      background: var(--drop-bg); border: 1.5px solid var(--border-col);
+      border-radius: 14px; padding: 12px 16px; margin-bottom: 12px;
     }
     .hist-info { cursor: pointer; flex: 1; }
-    .del-btn {
-      padding: 6px 12px; font-size: 22px; border-color: #f87171; color: #fecaca;
-    }
+    .del-btn { padding: 6px 12px; font-size: 0.86em; border-color: #f87171; color: #fecaca; }
     .hidden { display: none; }
+    @media (max-width: 520px) { .btn-row { grid-template-columns: 1fr; } }
   </style>
 </head>
-<body>
+<body data-theme="navy" data-font="caveat" data-style="solid">
   <div class="container">
     <header>
+      <div class="badge">GLOBAL VISUAL PRICE CHECKER</div>
       <h1>PriceSnap</h1>
       <div class="subtitle">Snap anything worldwide to see price, cheaper lookalikes, and best places to buy.</div>
     </header>
@@ -134,7 +182,41 @@ HTML_PAGE = """<!DOCTYPE html>
         <option value="NZD">NZD ($)</option>
         <option value="JPY">JPY (¥)</option>
       </select>
-      <button type="button" onclick="toggleHistory()">History (<span id="histCount">0</span>)</button>
+      <div class="top-actions">
+        <button type="button" onclick="toggleCustomize()">Customize</button>
+        <button type="button" onclick="toggleHistory()">History (<span id="histCount">0</span>)</button>
+      </div>
+    </div>
+
+    <div id="customizePanel" class="card hidden">
+      <div class="spaced-line" style="margin-top:0;">Customize Your Look</div>
+      <div class="custom-grid">
+        <div>
+          <label class="custom-label" for="themeSelect">Color Theme</label>
+          <select id="themeSelect" class="curr-select" style="width:100%;" onchange="applyCustom()">
+            <option value="navy">Deep Navy</option>
+            <option value="neon">Cyber Neon</option>
+            <option value="purple">Midnight Purple</option>
+            <option value="emerald">Forest Emerald</option>
+            <option value="sunset">Sunset Slate</option>
+          </select>
+        </div>
+        <div>
+          <label class="custom-label" for="fontSelect">Font Style</label>
+          <select id="fontSelect" class="curr-select" style="width:100%;" onchange="applyCustom()">
+            <option value="caveat">Caveat (Handwritten)</option>
+            <option value="modern">Outfit (Clean Modern)</option>
+            <option value="mono">Space Mono (Retro)</option>
+          </select>
+        </div>
+        <div>
+          <label class="custom-label" for="styleSelect">Card Style</label>
+          <select id="styleSelect" class="curr-select" style="width:100%;" onchange="applyCustom()">
+            <option value="solid">Classic Solid</option>
+            <option value="glass">Frosted Glass</option>
+          </select>
+        </div>
+      </div>
     </div>
 
     <div id="historyPanel" class="card hidden">
@@ -157,11 +239,12 @@ HTML_PAGE = """<!DOCTYPE html>
         <button type="button" onclick="toggleCamera()">Live Camera</button>
         <button type="button" onclick="resetAll()">Clear</button>
       </div>
+      <div id="camStatus"></div>
       <div id="cameraBox">
-        <video id="video" autoplay playsinline></video>
+        <video id="video" autoplay playsinline muted></video>
         <div class="btn-row" style="grid-template-columns: repeat(2, 1fr);">
           <button type="button" onclick="capturePhoto()">Take Photo</button>
-          <button type="button" onclick="stopCamera()">Close</button>
+          <button type="button" onclick="stopCamera()">Close Camera</button>
         </div>
       </div>
       <div class="preview-grid" id="previewGrid"></div>
@@ -206,6 +289,32 @@ HTML_PAGE = """<!DOCTYPE html>
   <script>
     let images = [], stream = null, lastSummaryText = "";
     const STORAGE_KEY = "pricesnap_history_v1";
+    const PREF_KEY = "pricesnap_prefs_v1";
+
+    function loadCustomPrefs() {
+      try {
+        const p = JSON.parse(localStorage.getItem(PREF_KEY) || "{}");
+        if (p.theme) document.getElementById('themeSelect').value = p.theme;
+        if (p.font) document.getElementById('fontSelect').value = p.font;
+        if (p.style) document.getElementById('styleSelect').value = p.style;
+      } catch {}
+      applyCustom();
+    }
+
+    function applyCustom() {
+      const theme = document.getElementById('themeSelect').value;
+      const font = document.getElementById('fontSelect').value;
+      const style = document.getElementById('styleSelect').value;
+      document.body.setAttribute('data-theme', theme);
+      document.body.setAttribute('data-font', font);
+      document.body.setAttribute('data-style', style);
+      try { localStorage.setItem(PREF_KEY, JSON.stringify({ theme, font, style })); } catch {}
+    }
+
+    function toggleCustomize() {
+      document.getElementById('customizePanel').classList.toggle('hidden');
+      document.getElementById('historyPanel').classList.add('hidden');
+    }
 
     function detectUserCurrency() {
       const sel = document.getElementById('currencySelect').value;
@@ -248,6 +357,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
     function toggleHistory() {
       document.getElementById('historyPanel').classList.toggle('hidden');
+      document.getElementById('customizePanel').classList.add('hidden');
       updateHistoryUI();
     }
 
@@ -264,21 +374,72 @@ HTML_PAGE = """<!DOCTYPE html>
       document.getElementById('histCount').textContent = list.length;
       const box = document.getElementById('historyList');
       if (!list.length) {
-        box.innerHTML = `<div class="spaced-sub" style="margin:0;">No saved scans yet.</div>`;
+        box.innerHTML = '<div class="spaced-sub" style="margin:0;">No saved scans yet.</div>';
         return;
       }
-      box.innerHTML = list.map((item, idx) => `
-        <div class="hist-item">
-          <div class="hist-info" onclick="loadHistoryItem(${idx})">
-            <div style="font-weight:700; color:var(--bright-blue);">${item.data.productName || "Scanned Item"}</div>
-            <div style="font-size:21px; opacity:0.85;">${item.data.estimatedPriceRange || ""} • ${item.date}</div>
-          </div>
-          <button type="button" class="del-btn" onclick="deleteHistoryItem(${idx})">Delete</button>
-        </div>
-      `).join('');
+      box.innerHTML = list.map((item, idx) =>
+        '<div class="hist-item">' +
+          '<div class="hist-info" onclick="loadHistoryItem(' + idx + ')">' +
+            '<div style="font-weight:700; color:var(--bright);">' + (item.data.productName || "Scanned Item") + '</div>' +
+            '<div style="font-size:0.84em; opacity:0.85;">' + (item.data.estimatedPriceRange || "") + ' • ' + item.date + '</div>' +
+          '</div>' +
+          '<button type="button" class="del-btn" onclick="deleteHistoryItem(' + idx + ')">Delete</button>' +
+        '</div>'
+      ).join('');
     }
 
-    updateHistoryUI();
+    function showCamMsg(msg) {
+      const el = document.getElementById('camStatus');
+      if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
+      el.style.display = 'block';
+      el.textContent = msg;
+    }
+
+    async function toggleCamera() {
+      if (stream) { stopCamera(); return; }
+      showCamMsg('');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showCamMsg("Camera API not supported on this browser or page.");
+        return;
+      }
+      try {
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+        const constraints = isMobile
+          ? { video: { facingMode: { ideal: 'environment' } }, audio: false }
+          : { video: true, audio: false };
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (firstErr) {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+        const video = document.getElementById('video');
+        video.srcObject = stream;
+        await video.play();
+        document.getElementById('cameraBox').style.display = 'block';
+      } catch (err) {
+        showCamMsg("Camera blocked or unavailable: " + err.message + " (Check browser & macOS Camera permissions.)");
+      }
+    }
+
+    function stopCamera() {
+      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+      const video = document.getElementById('video');
+      video.srcObject = null;
+      document.getElementById('cameraBox').style.display = 'none';
+      showCamMsg('');
+    }
+
+    function capturePhoto() {
+      const v = document.getElementById('video'), c = document.getElementById('canvas');
+      if (!v.videoWidth || !v.videoHeight) {
+        showCamMsg("Camera is still warming up—try again in a second.");
+        return;
+      }
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0);
+      images.push(c.toDataURL('image/jpeg', 0.82));
+      renderPreviews(); stopCamera();
+    }
 
     const dropZone = document.getElementById('dropZone');
     ['dragenter', 'dragover'].forEach(evt => dropZone.addEventListener(evt, e => { e.preventDefault(); dropZone.classList.add('dragover'); }));
@@ -333,35 +494,11 @@ HTML_PAGE = """<!DOCTYPE html>
     }
 
     async function handleFiles(e) { await addImageFiles(Array.from(e.target.files || [])); e.target.value = ''; }
-
-    async function toggleCamera() {
-      const box = document.getElementById('cameraBox');
-      if (stream) { stopCamera(); return; }
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        document.getElementById('video').srcObject = stream;
-        box.style.display = 'block';
-      } catch (err) { alert("Camera not available: " + err.message); }
-    }
-
-    function stopCamera() {
-      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-      document.getElementById('cameraBox').style.display = 'none';
-    }
-
-    function capturePhoto() {
-      const v = document.getElementById('video'), c = document.getElementById('canvas');
-      c.width = v.videoWidth; c.height = v.videoHeight;
-      c.getContext('2d').drawImage(v, 0, 0);
-      images.push(c.toDataURL('image/jpeg', 0.82));
-      renderPreviews(); stopCamera();
-    }
-
     function removeImage(i) { images.splice(i, 1); renderPreviews(); }
 
     function renderPreviews() {
       document.getElementById('previewGrid').innerHTML = images.map((src, i) =>
-        `<div class="preview-item"><img src="${src}" /><button type="button" class="remove-btn" onclick="removeImage(${i})">✕</button></div>`
+        '<div class="preview-item"><img src="' + src + '" /><button type="button" class="remove-btn" onclick="removeImage(' + i + ')">✕</button></div>'
       ).join('');
     }
 
@@ -393,12 +530,12 @@ HTML_PAGE = """<!DOCTYPE html>
       document.getElementById('outMade').textContent = madeLine;
       document.getElementById('outConfidence').textContent = confLine;
 
-      document.getElementById('resultPhotoGrid').innerHTML = photoList.map(src => `<div class="preview-item"><img src="${src}" /></div>`).join('');
+      document.getElementById('resultPhotoGrid').innerHTML = photoList.map(src => '<div class="preview-item"><img src="' + src + '" /></div>').join('');
 
       const altBox = document.getElementById('cheaperAltBox');
       if (data.cheaperSimilarModel && data.cheaperSimilarModel.name) {
         document.getElementById('outCheaperAlt').textContent =
-          `${data.cheaperSimilarModel.name} (${data.cheaperSimilarModel.estimatedPrice}) — ${data.cheaperSimilarModel.why}`;
+          data.cheaperSimilarModel.name + ' (' + data.cheaperSimilarModel.estimatedPrice + ') — ' + data.cheaperSimilarModel.why;
         document.getElementById('outCheaperAltLink').href = data.cheaperSimilarModel.searchUrl || "#";
         altBox.classList.remove('hidden');
       } else {
@@ -406,18 +543,18 @@ HTML_PAGE = """<!DOCTYPE html>
       }
 
       const stores = data.retailers || [];
-      document.getElementById('outStores').innerHTML = stores.map(r => `
-        <div class="info-box">
-          <div class="spaced-line" style="margin:0;">${r.name} — ${r.estimatedPrice}</div>
-          <div class="spaced-sub" style="margin:4px 0 6px;">Trust: ${r.trustScore}. ${r.trustReason}</div>
-          <a class="store-link" href="${r.searchUrl}" target="_blank" rel="noopener">Open ${r.name} →</a>
-        </div>
-      `).join('');
+      document.getElementById('outStores').innerHTML = stores.map(r =>
+        '<div class="info-box">' +
+          '<div class="spaced-line" style="margin:0;">' + r.name + ' — ' + r.estimatedPrice + '</div>' +
+          '<div class="spaced-sub" style="margin:4px 0 6px;">Trust: ' + r.trustScore + '. ' + r.trustReason + '</div>' +
+          '<a class="store-link" href="' + r.searchUrl + '" target="_blank" rel="noopener">Open ' + r.name + ' →</a>' +
+        '</div>'
+      ).join('');
 
       const riskBox = document.getElementById('riskyDealBox');
       if (data.riskierCheaperOption && data.riskierCheaperOption.source) {
         document.getElementById('outRiskyDeal').textContent =
-          `${data.riskierCheaperOption.source} — ${data.riskierCheaperOption.estimatedPrice}. Warning: ${data.riskierCheaperOption.riskWarning}`;
+          data.riskierCheaperOption.source + ' — ' + data.riskierCheaperOption.estimatedPrice + '. Warning: ' + data.riskierCheaperOption.riskWarning;
         document.getElementById('outRiskyLink').href = data.riskierCheaperOption.searchUrl || "#";
         riskBox.classList.remove('hidden');
       } else {
@@ -425,7 +562,7 @@ HTML_PAGE = """<!DOCTYPE html>
       }
 
       document.getElementById('outFollowup').textContent = data.followUpQuestion ? ("Next photo idea: " + data.followUpQuestion) : "";
-      lastSummaryText = [itemLine, sceneLine, priceLine, condLine, madeLine, confLine, ...stores.map(r => `${r.name}: ${r.estimatedPrice} (${r.searchUrl})`)].filter(Boolean).join("\n\n");
+      lastSummaryText = [itemLine, sceneLine, priceLine, condLine, madeLine, confLine, ...stores.map(r => r.name + ': ' + r.estimatedPrice + ' (' + r.searchUrl + ')')].filter(Boolean).join("\n\n");
       document.getElementById('results').classList.remove('hidden');
     }
 
@@ -443,14 +580,13 @@ HTML_PAGE = """<!DOCTYPE html>
         if (data.error) throw new Error(data.error);
         renderResults(data, images);
         const thumb = await makeTinyThumb(images[0]);
-        saveToHistory({
-          date: new Date().toLocaleDateString(),
-          thumb,
-          data
-        });
+        saveToHistory({ date: new Date().toLocaleDateString(), thumb, data });
       } catch (err) { alert("Error: " + err.message); }
       finally { document.getElementById('loading').classList.add('hidden'); }
     }
+
+    loadCustomPrefs();
+    updateHistoryUI();
   </script>
 </body>
 </html>"""
