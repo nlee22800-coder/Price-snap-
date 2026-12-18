@@ -132,9 +132,7 @@ HTML_PAGE = """<!DOCTYPE html>
       position: absolute; top: 4px; right: 4px; padding: 0 8px;
       font-size: 0.8em; background: rgba(8, 18, 38, 0.9); border-radius: 8px; color: #fff;
     }
-    #cameraBox { display: none; margin-top: 16px; text-align: center; }
-    #camStatus { font-size: 0.88em; color: var(--warn-amber); margin-top: 8px; display: none; }
-    video { width: 100%; max-height: 300px; border-radius: 14px; border: 2px solid var(--accent); background: #000; object-fit: cover; }
+    #camStatus { font-size: 0.88em; color: var(--warn-amber); margin-top: 10px; display: none; }
     .custom-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
     .custom-label { font-size: 0.86em; color: var(--bright); margin-bottom: 4px; display: block; }
     .spaced-line { font-size: 1.1em; line-height: 1.7; margin: 12px 0; color: var(--bright); font-weight: 700; }
@@ -232,21 +230,15 @@ HTML_PAGE = """<!DOCTYPE html>
         <div class="drop-title">Drag & Drop Any Photo Here</div>
         <div class="drop-hint">Or tap this big box to upload or snap a product.</div>
       </div>
+      <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleFiles(event)" />
       <input type="file" id="fileInput" accept="image/*" multiple class="hidden" onchange="handleFiles(event)" />
       <input type="text" id="textHint" class="hint-input" placeholder="Optional note (e.g., brand, size, or what you want)..." />
       <div class="btn-row">
-        <button type="button" onclick="document.getElementById('fileInput').click()">Snap / Upload</button>
-        <button type="button" onclick="toggleCamera()">Live Camera</button>
+        <button type="button" onclick="document.getElementById('cameraInput').click()">Take Photo</button>
+        <button type="button" onclick="document.getElementById('fileInput').click()">Upload Photo</button>
         <button type="button" onclick="resetAll()">Clear</button>
       </div>
       <div id="camStatus"></div>
-      <div id="cameraBox">
-        <video id="video" autoplay playsinline muted></video>
-        <div class="btn-row" style="grid-template-columns: repeat(2, 1fr);">
-          <button type="button" onclick="capturePhoto()">Take Photo</button>
-          <button type="button" onclick="stopCamera()">Close Camera</button>
-        </div>
-      </div>
       <div class="preview-grid" id="previewGrid"></div>
       <button type="button" class="snap-main-btn" onclick="runSnap()">Snap & Check</button>
     </div>
@@ -268,7 +260,7 @@ HTML_PAGE = """<!DOCTYPE html>
       <div id="cheaperAltBox" class="info-box hidden">
         <div class="spaced-line" style="margin:0;">Cheaper Similar Model / Alternative:</div>
         <div class="spaced-sub" id="outCheaperAlt" style="margin:6px 0 6px;"></div>
-        <a id="outCheaperAltLink" class="store-link" href="#" target="_blank" rel="noopener">Search Cheaper Alternative →</a>
+        <a id="outCheaperAltLink" class="store-link" href="#" target="_blank" rel="noopener">Search Cheaper Alternative -></a>
       </div>
 
       <div class="spaced-line" style="margin-top:22px;">Mainstream Trusted Stores:</div>
@@ -277,19 +269,25 @@ HTML_PAGE = """<!DOCTYPE html>
       <div id="riskyDealBox" class="risk-box hidden">
         <div class="risk-title">Significantly Cheaper Option (Higher Risk):</div>
         <div class="spaced-sub" id="outRiskyDeal" style="margin:6px 0 6px;"></div>
-        <a id="outRiskyLink" class="store-link" href="#" target="_blank" rel="noopener">View Riskier Deal →</a>
+        <a id="outRiskyLink" class="store-link" href="#" target="_blank" rel="noopener">View Riskier Deal -></a>
       </div>
 
       <div class="spaced-sub" id="outFollowup" style="margin-top:18px;"></div>
       <button type="button" style="width:100%; margin-top:12px;" onclick="copySummary()">Copy Results</button>
     </div>
   </div>
-  <canvas id="canvas" class="hidden"></canvas>
 
   <script>
-    let images = [], stream = null, lastSummaryText = "";
+    let images = [], lastSummaryText = "";
     const STORAGE_KEY = "pricesnap_history_v1";
     const PREF_KEY = "pricesnap_prefs_v1";
+
+    function showCamMsg(msg) {
+      const el = document.getElementById('camStatus');
+      if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
+      el.style.display = 'block';
+      el.textContent = msg;
+    }
 
     function loadCustomPrefs() {
       try {
@@ -388,59 +386,6 @@ HTML_PAGE = """<!DOCTYPE html>
       ).join('');
     }
 
-    function showCamMsg(msg) {
-      const el = document.getElementById('camStatus');
-      if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
-      el.style.display = 'block';
-      el.textContent = msg;
-    }
-
-    async function toggleCamera() {
-      if (stream) { stopCamera(); return; }
-      showCamMsg('');
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showCamMsg("Camera API not supported on this browser or page.");
-        return;
-      }
-      try {
-        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-        const constraints = isMobile
-          ? { video: { facingMode: { ideal: 'environment' } }, audio: false }
-          : { video: true, audio: false };
-        try {
-          stream = await navigator.mediaDevices.getUserMedia(constraints);
-        } catch (firstErr) {
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        }
-        const video = document.getElementById('video');
-        video.srcObject = stream;
-        await video.play();
-        document.getElementById('cameraBox').style.display = 'block';
-      } catch (err) {
-        showCamMsg("Camera blocked or unavailable: " + err.message + " (Check browser & macOS Camera permissions.)");
-      }
-    }
-
-    function stopCamera() {
-      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-      const video = document.getElementById('video');
-      video.srcObject = null;
-      document.getElementById('cameraBox').style.display = 'none';
-      showCamMsg('');
-    }
-
-    function capturePhoto() {
-      const v = document.getElementById('video'), c = document.getElementById('canvas');
-      if (!v.videoWidth || !v.videoHeight) {
-        showCamMsg("Camera is still warming up—try again in a second.");
-        return;
-      }
-      c.width = v.videoWidth; c.height = v.videoHeight;
-      c.getContext('2d').drawImage(v, 0, 0);
-      images.push(c.toDataURL('image/jpeg', 0.82));
-      renderPreviews(); stopCamera();
-    }
-
     const dropZone = document.getElementById('dropZone');
     ['dragenter', 'dragover'].forEach(evt => dropZone.addEventListener(evt, e => { e.preventDefault(); dropZone.classList.add('dragover'); }));
     ['dragleave', 'drop'].forEach(evt => dropZone.addEventListener(evt, e => { e.preventDefault(); dropZone.classList.remove('dragover'); }));
@@ -448,6 +393,15 @@ HTML_PAGE = """<!DOCTYPE html>
       const files = Array.from(e.dataTransfer.files || []).filter(f => f.type.startsWith('image/'));
       await addImageFiles(files);
     });
+
+    function readAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = ev => resolve(ev.target.result);
+        reader.onerror = () => reject(new Error("FileReader failed."));
+        reader.readAsDataURL(file);
+      });
+    }
 
     function compressToJpeg(file, maxDim = 1024, quality = 0.82) {
       return new Promise((resolve, reject) => {
@@ -465,9 +419,10 @@ HTML_PAGE = """<!DOCTYPE html>
             c.getContext('2d').drawImage(img, 0, 0, w, h);
             resolve(c.toDataURL('image/jpeg', quality));
           };
-          img.onerror = () => reject(new Error("Could not read that image."));
+          img.onerror = () => reject(new Error("Image decode failed (might be HEIC/unsupported)."));
           img.src = ev.target.result;
         };
+        reader.onerror = () => reject(new Error("Could not read file."));
         reader.readAsDataURL(file);
       });
     }
@@ -487,13 +442,36 @@ HTML_PAGE = """<!DOCTYPE html>
     }
 
     async function addImageFiles(files) {
+      showCamMsg("Loading " + files.length + " photo(s)...");
       for (const f of files) {
-        try { images.push(await compressToJpeg(f)); renderPreviews(); }
-        catch (err) { alert(err.message); }
+        try {
+          const dataUrl = await compressToJpeg(f);
+          images.push(dataUrl);
+          renderPreviews();
+          showCamMsg("");
+        } catch (err) {
+          try {
+            const rawUrl = await readAsDataUrl(f);
+            images.push(rawUrl);
+            renderPreviews();
+            showCamMsg("");
+          } catch (err2) {
+            showCamMsg("Could not load photo (" + (f.type || "unknown") + "): " + err2.message);
+          }
+        }
       }
     }
 
-    async function handleFiles(e) { await addImageFiles(Array.from(e.target.files || [])); e.target.value = ''; }
+    async function handleFiles(e) {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (!files.length) {
+        showCamMsg("No photo was returned by your device.");
+        return;
+      }
+      await addImageFiles(files);
+    }
+
     function removeImage(i) { images.splice(i, 1); renderPreviews(); }
 
     function renderPreviews() {
@@ -504,9 +482,9 @@ HTML_PAGE = """<!DOCTYPE html>
 
     function resetAll() {
       images = []; renderPreviews();
+      showCamMsg("");
       document.getElementById('textHint').value = '';
       document.getElementById('results').classList.add('hidden');
-      stopCamera();
     }
 
     function copySummary() {
@@ -547,7 +525,7 @@ HTML_PAGE = """<!DOCTYPE html>
         '<div class="info-box">' +
           '<div class="spaced-line" style="margin:0;">' + r.name + ' — ' + r.estimatedPrice + '</div>' +
           '<div class="spaced-sub" style="margin:4px 0 6px;">Trust: ' + r.trustScore + '. ' + r.trustReason + '</div>' +
-          '<a class="store-link" href="' + r.searchUrl + '" target="_blank" rel="noopener">Open ' + r.name + ' →</a>' +
+          '<a class="store-link" href="' + r.searchUrl + '" target="_blank" rel="noopener">Open ' + r.name + ' -></a>' +
         '</div>'
       ).join('');
 
