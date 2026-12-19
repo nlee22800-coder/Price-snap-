@@ -20,6 +20,7 @@ HTML_PAGE = """<!DOCTYPE html>
     :root {
       --bg-top: #12264a; --bg-dark: #081226; --card-bg: #10203d; --drop-bg: #0b1730;
       --border-col: #2b4c7e; --accent: #7dd3fc; --bright: #e0f2fe; --warn-amber: #fde68a;
+      --good: #6ee7b7; --bad: #fca5a5;
       --font-main: 'Caveat', 'Comic Sans MS', cursive; --base-size: 25px; --card-blur: none;
     }
     body[data-theme="neon"] { --bg-top:#09262a; --bg-dark:#040d10; --card-bg:#0a1b1f; --drop-bg:#061216; --border-col:#164e63; --accent:#22d3ee; --bright:#ecfeff; }
@@ -34,30 +35,35 @@ HTML_PAGE = """<!DOCTYPE html>
     body {
       margin: 0; padding: 22px 16px 72px;
       background: radial-gradient(circle at top, var(--bg-top), var(--bg-dark) 68%);
-      min-height: 100vh; font-size: var(--base-size); line-height: 1.65;
+      min-height: 100vh; font-size: var(--base-size); line-height: 1.55;
     }
-    .container { max-width: 760px; margin: 0 auto; }
-    header { text-align: center; margin-bottom: 20px; }
+    .container { max-width: 820px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 18px; }
     .badge {
       display: inline-block; padding: 4px 14px; border-radius: 999px;
       border: 1px solid var(--border-col); background: var(--drop-bg);
       font-size: 0.72em; letter-spacing: 0.04em; color: var(--bright);
     }
     h1 { font-size: 2.35em; margin: 6px 0 4px; line-height: 1.08; color: var(--bright); }
-    .subtitle { font-size: 0.96em; opacity: 0.92; }
-    .top-bar, .top-actions, .btn-row, .custom-grid { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .top-bar { justify-content: space-between; margin-bottom: 16px; }
-    .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 14px; }
-    .custom-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 10px; }
+    .subtitle { font-size: 0.94em; opacity: 0.92; }
+    .top-bar, .top-actions, .tab-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .top-bar { justify-content: space-between; margin-bottom: 14px; }
+    .tab-bar { margin-bottom: 14px; }
+    .tab-btn.active { background: var(--accent); color: var(--bg-dark); }
+    .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+    .input-pair { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 14px; }
+    .custom-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+    .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+    .pros-cons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 12px 0; }
     .card {
       background: var(--card-bg); border: 1.5px solid var(--border-col);
       backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur);
-      border-radius: 20px; padding: 22px; margin-bottom: 20px;
+      border-radius: 20px; padding: 22px; margin-bottom: 18px;
       box-shadow: 0 12px 32px rgba(0,0,0,0.28);
     }
     .drop-zone {
       background: var(--drop-bg); border: 2.5px dashed var(--accent);
-      border-radius: 16px; min-height: 185px; padding: 22px 16px;
+      border-radius: 16px; min-height: 170px; padding: 20px 16px;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       text-align: center; cursor: pointer;
     }
@@ -66,9 +72,9 @@ HTML_PAGE = """<!DOCTYPE html>
     .drop-hint { font-size: 0.9em; opacity: 0.85; margin-top: 4px; }
     input, select, button {
       background: var(--drop-bg); border: 1.5px solid var(--accent);
-      border-radius: 12px; padding: 9px 14px; font-size: 0.94em; color: var(--bright);
+      border-radius: 12px; padding: 9px 14px; font-size: 0.92em; color: var(--bright);
     }
-    .hint-input { width: 100%; margin-top: 14px; }
+    .hint-input { width: 100%; }
     button { font-weight: 700; cursor: pointer; }
     button:hover { background: var(--accent); color: var(--bg-dark); }
     .snap-main-btn {
@@ -83,25 +89,31 @@ HTML_PAGE = """<!DOCTYPE html>
     }
     #camBox.fs-fake .cam-viewport, #camBox:fullscreen .cam-viewport { max-height: none; flex: 1; }
     #camBox.fs-fake video, #camBox:fullscreen video { max-height: none; height: 100%; }
-    .conf-pill {
-      display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 0.84em;
-      font-weight: 700; margin-left: 8px; border: 1.5px solid currentColor;
+    .pill {
+      display: inline-block; padding: 2px 11px; border-radius: 999px; font-size: 0.8em;
+      font-weight: 700; margin-left: 6px; border: 1.5px solid currentColor; vertical-align: middle;
     }
-    .conf-high { color: #6ee7b7; background: rgba(16,185,129,0.14); }
-    .conf-med { color: #fde68a; background: rgba(251,191,36,0.14); }
-    .conf-low { color: #fca5a5; background: rgba(248,113,113,0.16); }
+    .pill-high, .pill-buy { color: var(--good); background: rgba(16,185,129,0.14); }
+    .pill-med, .pill-wait { color: var(--warn-amber); background: rgba(251,191,36,0.14); }
+    .pill-low { color: var(--bad); background: rgba(248,113,113,0.16); }
+    .pill-score { color: var(--bright); background: rgba(125,211,252,0.16); }
     .preview-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-    .preview-item { position: relative; width: 96px; height: 96px; border-radius: 12px; overflow: hidden; border: 1.5px solid var(--accent); }
+    .preview-item { position: relative; width: 92px; height: 92px; border-radius: 12px; overflow: hidden; border: 1.5px solid var(--accent); }
     .preview-item img { width: 100%; height: 100%; object-fit: cover; }
     .remove-btn { position: absolute; top: 4px; right: 4px; padding: 0 7px; font-size: 0.78em; background: rgba(8,18,38,0.9); color: #fff; }
     .info-box { background: var(--drop-bg); border: 1.5px solid var(--border-col); border-radius: 14px; padding: 14px 16px; margin: 12px 0; }
     .risk-box { background: rgba(251,191,36,0.08); border: 1.5px dashed var(--warn-amber); border-radius: 14px; padding: 14px 16px; margin: 12px 0; }
     .risk-title, #camStatus { color: var(--warn-amber); font-weight: 700; }
     #camStatus { margin-top: 10px; font-size: 0.9em; white-space: pre-wrap; }
-    .title { color: var(--bright); font-weight: 700; font-size: 1.2em; }
-    .hist-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--drop-bg); border: 1.5px solid var(--border-col); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
-    .hidden { display: none; }
-    @media (max-width: 520px) { .btn-row { grid-template-columns: 1fr; } }
+    .title { color: var(--bright); font-weight: 700; font-size: 1.18em; }
+    .store-link { display: inline-block; margin-top: 6px; padding: 4px 12px; border-radius: 10px; border: 1.5px solid var(--accent); color: var(--bright); text-decoration: none; font-size: 0.88em; font-weight: 700; }
+    .store-link:hover { background: var(--accent); color: var(--bg-dark); }
+    .hist-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--drop-bg); border: 1.5px solid var(--border-col); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
+    .mini-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .mini-actions button { padding: 5px 10px; font-size: 0.82em; }
+    ul.compact { margin: 6px 0 0; padding-left: 20px; }
+    .hidden { display: none !important; }
+    @media (max-width: 560px) { .btn-row, .input-pair, .pros-cons { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body data-theme="navy" data-font="caveat" data-style="solid">
@@ -109,7 +121,7 @@ HTML_PAGE = """<!DOCTYPE html>
     <header>
       <div class="badge">GLOBAL VISUAL PRICE CHECKER</div>
       <h1>PriceSnap</h1>
-      <div class="subtitle">Snap or type any item worldwide to check cost, reliability, stock, and stores.</div>
+      <div class="subtitle">Snap or type any item worldwide for cost, worth-it score, stock, and stores.</div>
     </header>
 
     <div class="top-bar">
@@ -120,8 +132,16 @@ HTML_PAGE = """<!DOCTYPE html>
       </select>
       <div class="top-actions">
         <button type="button" onclick="togglePanel('customizePanel')">Customize</button>
-        <button type="button" onclick="togglePanel('historyPanel')">History (<span id="histCount">0</span>)</button>
+        <button type="button" onclick="showTab('favs')">Saved (<span id="favCount">0</span>)</button>
+        <button type="button" onclick="showTab('compare')">Compare (<span id="cmpCount">0</span>)</button>
       </div>
+    </div>
+
+    <div class="tab-bar">
+      <button type="button" id="tabScan" class="tab-btn active" onclick="showTab('scan')">Scan</button>
+      <button type="button" id="tabHistory" class="tab-btn" onclick="showTab('history')">History (<span id="histCount">0</span>)</button>
+      <button type="button" id="tabFavs" class="tab-btn" onclick="showTab('favs')">Favorites</button>
+      <button type="button" id="tabCompare" class="tab-btn" onclick="showTab('compare')">Compare</button>
     </div>
 
     <div id="customizePanel" class="card hidden">
@@ -141,56 +161,77 @@ HTML_PAGE = """<!DOCTYPE html>
       </div>
     </div>
 
-    <div id="historyPanel" class="card hidden">
-      <div class="top-bar"><div class="title">Saved Scan History</div><button type="button" onclick="clearHist()">Delete All</button></div>
+    <div id="viewScan">
+      <div class="card">
+        <div id="dropZone" class="drop-zone" onclick="document.getElementById('fileInput').click()">
+          <div class="drop-title">Drag &amp; Drop Any Photo Here</div>
+          <div class="drop-hint">Or tap to upload a photo—or type an item name below.</div>
+        </div>
+        <input type="file" id="nativeCamInput" accept="image/*" capture="environment" class="hidden" onchange="onFiles(event)" />
+        <input type="file" id="fileInput" accept="image/*" multiple class="hidden" onchange="onFiles(event)" />
+        <div class="input-pair">
+          <input type="text" id="textHint" class="hint-input" placeholder="Item name or note (e.g., iPhone 16e, size)..." />
+          <input type="number" id="targetPrice" class="hint-input" placeholder="Target $ (optional)" min="0" step="1" />
+        </div>
+        <div class="btn-row">
+          <button type="button" onclick="handleCameraBtn()">Camera</button>
+          <button type="button" onclick="document.getElementById('fileInput').click()">Upload</button>
+          <button type="button" onclick="resetAll()">Clear</button>
+        </div>
+
+        <div id="camBox" class="info-box hidden">
+          <div class="cam-viewport">
+            <video id="camVideo" autoplay playsinline muted></video>
+          </div>
+          <div class="btn-row">
+            <button type="button" onclick="snapFrame()">Snap Frame</button>
+            <button type="button" id="fsBtn" onclick="toggleFullscreenCam()">Fullscreen</button>
+            <button type="button" onclick="closeCam()">Close Camera</button>
+          </div>
+        </div>
+
+        <div id="camStatus"></div>
+        <div id="previewGrid" class="preview-grid"></div>
+        <button type="button" class="snap-main-btn" onclick="runSnap()">Snap &amp; Check</button>
+      </div>
+
+      <div id="loading" class="card hidden"><div class="title">Checking cost, worth-it score, reliability, stock, and stores...</div></div>
+
+      <div id="results" class="card hidden">
+        <div id="outMeta"></div>
+        <div class="btn-row" style="margin-top:12px;">
+          <button type="button" id="favBtn" onclick="toggleCurrentFav()">☆ Save Favorite</button>
+          <button type="button" onclick="pinCurrentCompare()">+ Compare</button>
+          <button type="button" onclick="copyCurrentCard()">Copy Card</button>
+        </div>
+        <div id="outProsCons" class="pros-cons"></div>
+        <div id="outAlt" class="info-box hidden"></div>
+        <div class="title" style="margin-top:16px;">Where to Buy &amp; Stock</div>
+        <div id="outStores"></div>
+        <div id="outRisk" class="risk-box hidden"></div>
+      </div>
+    </div>
+
+    <div id="viewHistory" class="card hidden">
+      <div class="top-bar"><div class="title">Scan History</div><button type="button" onclick="clearHist()">Clear History</button></div>
       <div id="historyList"></div>
     </div>
 
-    <div class="card">
-      <div id="dropZone" class="drop-zone" onclick="document.getElementById('fileInput').click()">
-        <div class="drop-title">Drag &amp; Drop Any Photo Here</div>
-        <div class="drop-hint">Or tap to upload a photo—or type an item name below.</div>
-      </div>
-      <input type="file" id="nativeCamInput" accept="image/*" capture="environment" class="hidden" onchange="onFiles(event)" />
-      <input type="file" id="fileInput" accept="image/*" multiple class="hidden" onchange="onFiles(event)" />
-      <input type="text" id="textHint" class="hint-input" placeholder="Item name or note (e.g., iPhone 16e, size, condition)..." />
-      <div class="btn-row">
-        <button type="button" onclick="handleCameraBtn()">Camera</button>
-        <button type="button" onclick="document.getElementById('fileInput').click()">Upload</button>
-        <button type="button" onclick="resetAll()">Clear</button>
-      </div>
-
-      <div id="camBox" class="info-box hidden">
-        <div class="cam-viewport">
-          <video id="camVideo" autoplay playsinline muted></video>
-        </div>
-        <div class="btn-row" style="grid-template-columns: repeat(3, 1fr);">
-          <button type="button" onclick="snapFrame()">Snap Frame</button>
-          <button type="button" id="fsBtn" onclick="toggleFullscreenCam()">Fullscreen</button>
-          <button type="button" onclick="closeCam()">Close Camera</button>
-        </div>
-      </div>
-
-      <div id="camStatus"></div>
-      <div id="previewGrid" class="preview-grid"></div>
-      <button type="button" class="snap-main-btn" onclick="runSnap()">Snap &amp; Check</button>
+    <div id="viewFavs" class="card hidden">
+      <div class="top-bar"><div class="title">Saved Favorites</div><button type="button" onclick="clearFavs()">Clear Favorites</button></div>
+      <div id="favList"></div>
     </div>
 
-    <div id="loading" class="card hidden"><div class="title">Checking cost, reliability, stock, and stores...</div></div>
-
-    <div id="results" class="card hidden">
-      <div id="outMeta"></div>
-      <div id="outAlt" class="info-box hidden"></div>
-      <div class="title" style="margin-top:16px;">Where to Buy &amp; Stock</div>
-      <div id="outStores"></div>
-      <div id="outRisk" class="risk-box hidden"></div>
+    <div id="viewCompare" class="card hidden">
+      <div class="top-bar"><div class="title">Side-by-Side Compare (max 3)</div><button type="button" onclick="clearCompare()">Clear Compare</button></div>
+      <div id="compareList"></div>
     </div>
   </div>
 
   <canvas id="camCanvas" class="hidden"></canvas>
   <script>
-    let images = [], camStream = null;
-    const HKEY = "pricesnap_history_v1", PKEY = "pricesnap_prefs_v1";
+    let images = [], camStream = null, currentItem = null;
+    const HKEY = "pricesnap_history_v2", FKEY = "pricesnap_favs_v1", CKEY = "pricesnap_compare_v1", PKEY = "pricesnap_prefs_v1";
 
     function isMobile() {
       return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "") || (navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent || ""));
@@ -205,13 +246,16 @@ HTML_PAGE = """<!DOCTYPE html>
       el.textContent = m || "";
       el.style.display = m ? "block" : "none";
     }
-    function togglePanel(id) {
-      ["customizePanel","historyPanel"].forEach(function(k) {
-        const el = document.getElementById(k);
-        if (k === id) el.classList.toggle("hidden");
-        else el.classList.add("hidden");
+    function togglePanel(id) { document.getElementById(id).classList.toggle("hidden"); }
+    function showTab(name) {
+      ["scan","history","favs","compare"].forEach(function(t) {
+        document.getElementById("view" + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle("hidden", t !== name);
+        const btn = document.getElementById("tab" + t.charAt(0).toUpperCase() + t.slice(1));
+        if (btn) btn.classList.toggle("active", t === name);
       });
-      if (id === "historyPanel") renderHist();
+      if (name === "history") renderHist();
+      if (name === "favs") renderFavs();
+      if (name === "compare") renderCompare();
     }
     function applyPrefs() {
       const theme = document.getElementById("themeSelect").value;
@@ -241,11 +285,8 @@ HTML_PAGE = """<!DOCTYPE html>
       return "USD";
     }
     function handleCameraBtn() {
-      if (isMobile()) {
-        document.getElementById("nativeCamInput").click();
-      } else {
-        openDesktopCam();
-      }
+      if (isMobile()) { document.getElementById("nativeCamInput").click(); }
+      else { openDesktopCam(); }
     }
     async function openDesktopCam() {
       setStatus("Requesting camera...");
@@ -262,7 +303,7 @@ HTML_PAGE = """<!DOCTYPE html>
         await v.play();
         setStatus("Camera live.");
       } catch (e) {
-        setStatus("Camera blocked (" + e.name + "): " + e.message + "\\nCheck permissions or use Upload.");
+        setStatus("Camera blocked (" + e.name + "): " + e.message + "\\nCheck Chrome permissions or use Upload.");
       }
     }
     function updateFsLabel() {
@@ -270,50 +311,37 @@ HTML_PAGE = """<!DOCTYPE html>
       const active = document.fullscreenElement === box || box.classList.contains("fs-fake");
       document.getElementById("fsBtn").textContent = active ? "Exit Fullscreen" : "Fullscreen";
     }
-    async function toggleFullscreenCam() {
+    function toggleFullscreenCam() {
       const box = document.getElementById("camBox");
-      if (document.fullscreenElement === box) {
-        try { await document.exitFullscreen(); } catch (e) {}
+      const isFake = box.classList.contains("fs-fake");
+      const isNative = document.fullscreenElement === box;
+      if (isFake || isNative) {
         box.classList.remove("fs-fake");
+        if (isNative && document.exitFullscreen) { document.exitFullscreen().catch(function() {}); }
         updateFsLabel();
         return;
-      }
-      if (box.classList.contains("fs-fake")) {
-        box.classList.remove("fs-fake");
-        updateFsLabel();
-        return;
-      }
-      if (box.requestFullscreen) {
-        try {
-          await box.requestFullscreen();
-          updateFsLabel();
-          return;
-        } catch (e) {}
       }
       box.classList.add("fs-fake");
       updateFsLabel();
+      if (box.requestFullscreen) {
+        box.requestFullscreen().catch(function() {});
+      }
     }
     document.addEventListener("fullscreenchange", updateFsLabel);
-    function exitFullscreenCam() {
+    function closeCam() {
       const box = document.getElementById("camBox");
       box.classList.remove("fs-fake");
-      if (document.fullscreenElement === box && document.exitFullscreen) {
-        document.exitFullscreen().catch(function() {});
-      }
-      updateFsLabel();
-    }
-    function closeCam() {
-      exitFullscreenCam();
+      if (document.fullscreenElement === box && document.exitFullscreen) { document.exitFullscreen().catch(function() {}); }
       if (camStream) { camStream.getTracks().forEach(function(t) { t.stop(); }); camStream = null; }
       document.getElementById("camVideo").srcObject = null;
-      document.getElementById("camBox").classList.add("hidden");
+      box.classList.add("hidden");
+      updateFsLabel();
     }
     function snapFrame() {
       const v = document.getElementById("camVideo"), c = document.getElementById("camCanvas");
       if (!v.videoWidth) { setStatus("Camera not ready yet."); return; }
-      const outScale = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight));
-      c.width = Math.round(v.videoWidth * outScale);
-      c.height = Math.round(v.videoHeight * outScale);
+      const s = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight));
+      c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
       c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
       images.push(c.toDataURL("image/jpeg", 0.82));
       renderPreviews(); closeCam(); setStatus("Captured frame.");
@@ -358,47 +386,57 @@ HTML_PAGE = """<!DOCTYPE html>
     function resetAll() {
       closeCam(); images = []; renderPreviews();
       document.getElementById("textHint").value = "";
+      document.getElementById("targetPrice").value = "";
       setStatus(""); document.getElementById("results").classList.add("hidden");
     }
-    function getHist() { try { return JSON.parse(localStorage.getItem(HKEY) || "[]"); } catch (e) { return []; } }
-    function saveHist(data) {
-      const list = getHist();
-      list.unshift({ date: new Date().toLocaleDateString(), data: data });
-      if (list.length > 20) list.length = 20;
-      try { localStorage.setItem(HKEY, JSON.stringify(list)); } catch (e) {}
-      renderHist();
-    }
-    function delHist(i) { const l = getHist(); l.splice(i, 1); localStorage.setItem(HKEY, JSON.stringify(l)); renderHist(); }
-    function clearHist() { localStorage.removeItem(HKEY); renderHist(); }
-    function renderHist() {
-      const l = getHist();
-      document.getElementById("histCount").textContent = l.length;
-      document.getElementById("historyList").innerHTML = l.length ? l.map(function(x, i) {
-        const lvl = normalizeConfidence(x.data).level;
-        return '<div class="hist-item"><div style="cursor:pointer;flex:1" onclick="loadHist(' + i + ')"><div class="title">' + esc(x.data.productName || "Item") + '</div><div>' + esc(x.data.estimatedPriceRange || "") + ' · ' + esc(lvl) + ' · ' + esc(x.date) + '</div></div><button type="button" onclick="delHist(' + i + ')">Delete</button></div>';
-      }).join("") : '<div class="info-box">No saved scans yet.</div>';
-    }
-    function loadHist(i) {
-      const x = getHist()[i];
-      if (!x) return;
-      renderRes(x.data);
-      document.getElementById("historyPanel").classList.add("hidden");
+    function loadList(k) { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (e) { return []; } }
+    function saveList(k, l) { try { localStorage.setItem(k, JSON.stringify(l)); } catch (e) {} updateCounts(); }
+    function updateCounts() {
+      document.getElementById("histCount").textContent = loadList(HKEY).length;
+      document.getElementById("favCount").textContent = loadList(FKEY).length;
+      document.getElementById("cmpCount").textContent = loadList(CKEY).length;
     }
     function normalizeConfidence(d) {
-      const raw = String(d.confidenceLabel || d.confidence || "").toLowerCase();
+      const raw = String(d.confidenceLabel || "").toLowerCase();
       const score = Number(d.confidenceScore);
       let level = "Medium Confidence";
       if (raw.indexOf("high") !== -1 || (!isNaN(score) && score >= 80)) level = "High Confidence";
       else if (raw.indexOf("low") !== -1 || (!isNaN(score) && score < 55)) level = "Low Confidence";
-      const cls = level === "High Confidence" ? "conf-high" : (level === "Low Confidence" ? "conf-low" : "conf-med");
-      const pct = !isNaN(score) && score > 0 ? " (" + Math.round(score) + "%)" : "";
-      return { level: level, cls: cls, pct: pct };
+      const cls = level === "High Confidence" ? "pill-high" : (level === "Low Confidence" ? "pill-low" : "pill-med");
+      return { level: level, cls: cls, pct: (!isNaN(score) && score > 0 ? " " + Math.round(score) + "%" : "") };
+    }
+    function parseFirstNumber(text) {
+      const m = String(text || "").replace(/,/g, "").match(/\d+(?:\.\d+)?/);
+      return m ? Number(m[0]) : NaN;
+    }
+    function getTargetBadge(d) {
+      const target = Number(d.targetPrice);
+      if (!target || isNaN(target) || target <= 0) return null;
+      const low = parseFirstNumber(d.estimatedPriceRange);
+      if (isNaN(low)) return null;
+      return low <= target
+        ? { label: "BUY NOW (<= " + target + ")", cls: "pill-buy" }
+        : { label: "WAIT (target " + target + ")", cls: "pill-wait" };
+    }
+    function storeUrl(r, productName) {
+      if (r.searchUrl && /^https?:\/\//i.test(r.searchUrl)) return r.searchUrl;
+      return "https://www.google.com/search?q=" + encodeURIComponent((r.name || "") + " " + (productName || ""));
     }
     function renderRes(d) {
+      currentItem = d;
       const stores = d.retailers || [];
       const conf = normalizeConfidence(d);
+      const tBadge = getTargetBadge(d);
+      const score = d.worthItScore ? (d.worthItScore + "/10") : "N/A";
+      const isFav = loadList(FKEY).some(function(x) { return x.data.productName === d.productName; });
+      document.getElementById("favBtn").textContent = isFav ? "★ Saved" : "☆ Save Favorite";
+
       document.getElementById("outMeta").innerHTML =
-        '<div class="title">' + esc(d.productName || "Item") + '<span class="conf-pill ' + conf.cls + '">' + esc(conf.level + conf.pct) + '</span></div>' +
+        '<div class="title">' + esc(d.productName || "Item") +
+        '<span class="pill ' + conf.cls + '">' + esc(conf.level + conf.pct) + '</span>' +
+        '<span class="pill pill-score">Worth It: ' + esc(score) + '</span>' +
+        (tBadge ? '<span class="pill ' + tBadge.cls + '">' + esc(tBadge.label) + '</span>' : '') +
+        '</div>' +
         '<div class="info-box">' +
         '<div><b>Summary:</b> ' + esc(d.contextInsight || "") + '</div>' +
         '<div><b>Cost:</b> ' + esc(d.estimatedPriceRange || "N/A") + ' (Used: ' + esc(d.usedPriceRange || "N/A") + ')</div>' +
@@ -406,23 +444,118 @@ HTML_PAGE = """<!DOCTYPE html>
         '<div><b>Stock:</b> ' + esc(d.stockStatus || "N/A") + '</div>' +
         (d.confidenceReason ? '<div><b>Confidence Note:</b> ' + esc(d.confidenceReason) + '</div>' : '') +
         '</div>';
+
+      const pros = Array.isArray(d.pros) ? d.pros : [];
+      const cons = Array.isArray(d.cons) ? d.cons : [];
+      document.getElementById("outProsCons").innerHTML =
+        '<div class="info-box" style="margin:0"><b style="color:var(--good)">Pros</b><ul class="compact">' +
+        (pros.length ? pros.map(function(p) { return '<li>' + esc(p) + '</li>'; }).join("") : '<li>None listed</li>') + '</ul></div>' +
+        '<div class="info-box" style="margin:0"><b style="color:var(--bad)">Cons</b><ul class="compact">' +
+        (cons.length ? cons.map(function(c) { return '<li>' + esc(c) + '</li>'; }).join("") : '<li>None listed</li>') + '</ul></div>';
+
       const alt = d.cheaperSimilarModel, altEl = document.getElementById("outAlt");
       if (alt && alt.name) {
         altEl.classList.remove("hidden");
-        altEl.innerHTML = '<b>Cheaper Alternative:</b> ' + esc(alt.name) + ' (' + esc(alt.estimatedPrice) + ') — ' + esc(alt.why);
+        altEl.innerHTML = '<b>Cheaper Alternative:</b> ' + esc(alt.name) + ' (' + esc(alt.estimatedPrice) + ') — ' + esc(alt.why) +
+          '<br><a class="store-link" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + encodeURIComponent(alt.name) + '">Search Alternative</a>';
       } else { altEl.classList.add("hidden"); }
+
       document.getElementById("outStores").innerHTML = stores.map(function(r) {
-        return '<div class="info-box"><div class="title">' + esc(r.name) + ' — ' + esc(r.estimatedPrice) + '</div><div>Trust: ' + esc(r.trustScore) + ' · Stock: ' + esc(r.stock || "Check online") + '</div><div>' + esc(r.trustReason || "") + '</div></div>';
+        return '<div class="info-box"><div class="title">' + esc(r.name) + ' — ' + esc(r.estimatedPrice) + '</div>' +
+          '<div>Trust: ' + esc(r.trustScore) + ' · Stock: ' + esc(r.stock || "Check online") + '</div>' +
+          '<div>' + esc(r.trustReason || "") + '</div>' +
+          '<a class="store-link" target="_blank" rel="noopener" href="' + esc(storeUrl(r, d.productName)) + '">Open Store</a></div>';
       }).join("");
+
       const rk = d.riskierCheaperOption, rkEl = document.getElementById("outRisk");
       if (rk && rk.source) {
         rkEl.classList.remove("hidden");
         rkEl.innerHTML = '<div class="risk-title">Higher-Risk Deal: ' + esc(rk.source) + ' — ' + esc(rk.estimatedPrice) + '</div><div>' + esc(rk.riskWarning) + '</div>';
       } else { rkEl.classList.add("hidden"); }
+
       document.getElementById("results").classList.remove("hidden");
     }
+    function toggleCurrentFav() {
+      if (!currentItem) return;
+      const list = loadList(FKEY);
+      const idx = list.findIndex(function(x) { return x.data.productName === currentItem.productName; });
+      if (idx !== -1) list.splice(idx, 1);
+      else list.unshift({ date: new Date().toLocaleDateString(), data: currentItem });
+      saveList(FKEY, list);
+      renderRes(currentItem);
+    }
+    function pinCurrentCompare() {
+      if (!currentItem) return;
+      const list = loadList(CKEY);
+      if (!list.some(function(x) { return x.productName === currentItem.productName; })) {
+        list.unshift(currentItem);
+        if (list.length > 3) list.length = 3;
+        saveList(CKEY, list);
+      }
+      setStatus("Added to Compare (" + loadList(CKEY).length + "/3).");
+    }
+    function copyCurrentCard() {
+      if (!currentItem) return;
+      const d = currentItem;
+      const stores = (d.retailers || []).map(function(r) { return "- " + r.name + ": " + r.estimatedPrice + " (" + (r.stock || "check") + ")"; }).join("\n");
+      const text = "PriceSnap: " + (d.productName || "Item") + "\n" +
+        "Worth It: " + (d.worthItScore || "N/A") + "/10 | " + normalizeConfidence(d).level + "\n" +
+        "Cost: " + (d.estimatedPriceRange || "N/A") + " (Used: " + (d.usedPriceRange || "N/A") + ")\n" +
+        "Reliability: " + (d.reliability || "N/A") + "\n" +
+        "Stores:\n" + stores;
+      navigator.clipboard.writeText(text).then(function() { setStatus("Copied card! Ready to paste into Messages/Discord."); });
+    }
+    function renderHist() {
+      const l = loadList(HKEY);
+      document.getElementById("historyList").innerHTML = l.length ? l.map(function(x, i) {
+        return '<div class="hist-item"><div style="cursor:pointer;flex:1" onclick="openSavedItem(\'h\',' + i + ')">' +
+          '<div class="title">' + esc(x.data.productName || "Item") + '</div>' +
+          '<div>' + esc(x.data.estimatedPriceRange || "") + ' · Worth It ' + esc(x.data.worthItScore || "N/A") + '/10 · ' + esc(x.date) + '</div></div>' +
+          '<div class="mini-actions"><button type="button" onclick="pinSavedItem(\'h\',' + i + ')">+ Compare</button><button type="button" onclick="delListItem(HKEY,' + i + ',renderHist)">Delete</button></div></div>';
+      }).join("") : '<div class="info-box">No scan history yet.</div>';
+    }
+    function renderFavs() {
+      const l = loadList(FKEY);
+      document.getElementById("favList").innerHTML = l.length ? l.map(function(x, i) {
+        return '<div class="hist-item"><div style="cursor:pointer;flex:1" onclick="openSavedItem(\'f\',' + i + ')">' +
+          '<div class="title">★ ' + esc(x.data.productName || "Item") + '</div>' +
+          '<div>' + esc(x.data.estimatedPriceRange || "") + ' · Worth It ' + esc(x.data.worthItScore || "N/A") + '/10 · ' + esc(x.date) + '</div></div>' +
+          '<div class="mini-actions"><button type="button" onclick="pinSavedItem(\'f\',' + i + ')">+ Compare</button><button type="button" onclick="delListItem(FKEY,' + i + ',renderFavs)">Remove</button></div></div>';
+      }).join("") : '<div class="info-box">No favorites saved yet. Tap "Save Favorite" on any scan!</div>';
+    }
+    function renderCompare() {
+      const l = loadList(CKEY);
+      document.getElementById("compareList").innerHTML = l.length ? '<div class="compare-grid">' + l.map(function(d, i) {
+        const conf = normalizeConfidence(d);
+        return '<div class="info-box" style="margin:0">' +
+          '<div class="title">' + esc(d.productName || "Item") + '</div>' +
+          '<div><b>Price:</b> ' + esc(d.estimatedPriceRange || "N/A") + '</div>' +
+          '<div><b>Used:</b> ' + esc(d.usedPriceRange || "N/A") + '</div>' +
+          '<div><b>Worth It:</b> ' + esc(d.worthItScore || "N/A") + '/10</div>' +
+          '<div><b>Confidence:</b> ' + esc(conf.level) + '</div>' +
+          '<div><b>Reliability:</b> ' + esc(d.reliability || "N/A") + '</div>' +
+          '<div><b>Stock:</b> ' + esc(d.stockStatus || "N/A") + '</div>' +
+          '<button type="button" style="margin-top:8px;width:100%" onclick="delListItem(CKEY,' + i + ',renderCompare)">Remove</button></div>';
+      }).join("") + '</div>' : '<div class="info-box">Pin 2–3 items with "+ Compare" to compare them side by side.</div>';
+    }
+    function openSavedItem(src, i) {
+      const x = loadList(src === "f" ? FKEY : HKEY)[i];
+      if (!x) return;
+      renderRes(x.data); showTab("scan");
+    }
+    function pinSavedItem(src, i) {
+      const x = loadList(src === "f" ? FKEY : HKEY)[i];
+      if (!x) return;
+      currentItem = x.data; pinCurrentCompare();
+    }
+    function delListItem(k, i, cb) { const l = loadList(k); l.splice(i, 1); saveList(k, l); cb(); }
+    function clearHist() { saveList(HKEY, []); renderHist(); }
+    function clearFavs() { saveList(FKEY, []); renderFavs(); }
+    function clearCompare() { saveList(CKEY, []); renderCompare(); }
+
     async function runSnap() {
       const hint = document.getElementById("textHint").value.trim();
+      const targetVal = document.getElementById("targetPrice").value.trim();
       if (!images.length && !hint) { setStatus("Type an item name or add a photo first."); return; }
       document.getElementById("loading").classList.remove("hidden");
       document.getElementById("results").classList.add("hidden");
@@ -437,7 +570,12 @@ HTML_PAGE = """<!DOCTYPE html>
         let data;
         try { data = JSON.parse(text); } catch (e) { throw new Error("Non-JSON response (" + res.status + ")"); }
         if (!res.ok || data.error) throw new Error(data.error || ("HTTP " + res.status));
-        renderRes(data); saveHist(data);
+        if (targetVal) data.targetPrice = Number(targetVal);
+        renderRes(data);
+        const h = loadList(HKEY);
+        h.unshift({ date: new Date().toLocaleDateString(), data: data });
+        if (h.length > 25) h.length = 25;
+        saveList(HKEY, h);
       } catch (e) { setStatus("Check failed: " + e.message); }
       finally { document.getElementById("loading").classList.add("hidden"); }
     }
@@ -448,7 +586,7 @@ HTML_PAGE = """<!DOCTYPE html>
       const files = Array.prototype.slice.call(e.dataTransfer.files || []).filter(function(f) { return f.type.indexOf("image/") === 0; });
       onFiles({ target: { files: files, value: "" } });
     });
-    loadPrefs(); renderHist();
+    loadPrefs(); updateCounts();
   </script>
 </body>
 </html>"""
@@ -458,17 +596,20 @@ SYSTEM_PROMPT = """Return ONLY valid JSON:
   "productName": "Product name",
   "confidenceLabel": "High Confidence | Medium Confidence | Low Confidence",
   "confidenceScore": 85,
-  "confidenceReason": "Short reason for confidence level (e.g., clear label, blurry angle, text-only)",
+  "confidenceReason": "Short reason",
+  "worthItScore": 8,
+  "pros": ["Short pro 1", "Short pro 2"],
+  "cons": ["Short con 1", "Short con 2"],
   "contextInsight": "1 short sentence summary",
   "estimatedPriceRange": "New retail price range in requested currency",
   "usedPriceRange": "Secondhand price range in requested currency",
   "reliability": "Reliability & durability note",
   "stockStatus": "Typical stock availability",
   "cheaperSimilarModel": {"name": "", "estimatedPrice": "", "why": ""},
-  "retailers": [{"name": "", "estimatedPrice": "", "trustScore": "High", "trustReason": "", "stock": ""}],
+  "retailers": [{"name": "", "estimatedPrice": "", "trustScore": "High", "trustReason": "", "stock": "", "searchUrl": ""}],
   "riskierCheaperOption": {"source": "", "estimatedPrice": "", "riskWarning": ""}
 }
-Include 3 mainstream stores sorted cheapest to most expensive. Support text-only queries."""
+Include 3 mainstream stores sorted cheapest to most expensive with valid searchUrl links (e.g. https://www.google.com/search?q=...). Support text-only queries."""
 
 def extract_json(text):
     m = re.search(r"\{.*\}", text or "", re.S)
@@ -503,7 +644,7 @@ def analyze():
         curr = (data.get("currency") or "AUD").strip()
         if not imgs and not hint:
             return jsonify({"error": "Provide a photo or item name."}), 400
-        contents = [f"Price check in {curr}. Item/note: {hint or 'from photo'}. Include confidenceLabel (High/Medium/Low Confidence), confidenceScore, confidenceReason, cost, reliability, stock status, cheaper alternative, 3 mainstream stores with stock, and risky cheaper option."]
+        contents = [f"Price check in {curr}. Item/note: {hint or 'from photo'}. Include confidenceLabel, confidenceScore, confidenceReason, worthItScore (1-10), 2 pros, 2 cons, cost, reliability, stock status, cheaper alternative, 3 mainstream stores with stock and searchUrl, and risky cheaper option."]
         for b64 in imgs[:3]:
             img_bytes, mime = parse_data_url(b64)
             contents.append(types.Part.from_bytes(data=img_bytes, mime_type=mime))
