@@ -247,7 +247,7 @@ HTML_PAGE = """<!DOCTYPE html>
       if (!v.videoWidth) { setStatus("Camera not ready yet."); return; }
       c.width = v.videoWidth; c.height = v.videoHeight;
       c.getContext("2d").drawImage(v, 0, 0);
-      images.push(c.toDataURL("image/jpeg", 0.82));
+      images.push(c.toDataURL("image/jpeg", 0.78));
       renderPreviews(); closeCam(); setStatus("Captured frame.");
     }
     function toJpeg(file) {
@@ -256,11 +256,11 @@ HTML_PAGE = """<!DOCTYPE html>
         fr.onload = function() {
           const im = new Image();
           im.onload = function() {
-            const s = Math.min(1, 1024 / Math.max(im.width, im.height));
+            const s = Math.min(1, 900 / Math.max(im.width, im.height));
             const c = document.createElement("canvas");
             c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
             c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-            res(c.toDataURL("image/jpeg", 0.82));
+            res(c.toDataURL("image/jpeg", 0.78));
           };
           im.onerror = function() { rej(new Error("Decode failed")); };
           im.src = fr.result;
@@ -392,6 +392,17 @@ def extract_json(text):
         raise ValueError("Model did not return JSON.")
     return json.loads(m.group(0))
 
+def parse_data_url(raw):
+    mime = "image/jpeg"
+    enc = raw or ""
+    if raw.startswith("data:") and "," in raw:
+        header, enc = raw.split(",", 1)
+        m = re.match(r"data:([^;]+);base64", header)
+        if m:
+            mime = m.group(1)
+    enc = re.sub(r"\s+", "", enc)
+    return base64.b64decode(enc), mime
+
 @app.route("/")
 def home():
     return HTML_PAGE
@@ -409,15 +420,15 @@ def analyze():
         if not imgs and not hint:
             return jsonify({"error": "Provide a photo or item name."}), 400
         contents = [f"Price check in {curr}. Item/note: {hint or 'from photo'}. Include cost, reliability, stock status, cheaper alternative, 3 mainstream stores with stock, and risky cheaper option."]
-        for b64 in imgs:
-            enc = b64.split(",", 1)[1] if "," in b64 else b64
-            contents.append(types.Part.from_bytes(data=base64.b64decode(enc), mime_type="image/jpeg"))
-        client = genai.Client(api_key=key)
-        resp = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=contents,
-            config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, temperature=0.2),
-        )
+        for b64 in imgs[:3]:
+            img_bytes, mime = parse_data_url(b64)
+            contents.append(types.Part.from_bytes(data=img_bytes, mime_type=mime))
+        with genai.Client(api_key=key) as client:
+            resp = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=contents,
+                config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, temperature=0.2),
+            )
         return jsonify(extract_json(resp.text))
     except Exception as e:
         return jsonify({"error": str(e)}), 500
