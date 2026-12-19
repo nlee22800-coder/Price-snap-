@@ -15,39 +15,51 @@ HTML_PAGE = """<!DOCTYPE html>
   <title>PriceSnap</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Outfit:wght@400;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Inter:wght@400;600;700&family=Outfit:wght@400;600;700&family=Playfair+Display:wght@500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg-top: #12264a; --bg-dark: #081226; --card-bg: #10203d; --drop-bg: #0b1730;
       --border-col: #2b4c7e; --accent: #7dd3fc; --bright: #e0f2fe; --warn-amber: #fde68a;
       --good: #6ee7b7; --bad: #fca5a5;
-      --font-main: 'Caveat', 'Comic Sans MS', cursive; --base-size: 25px; --card-blur: none;
+      --font-main: 'Caveat', 'Comic Sans MS', cursive; --base-scale: 1; --card-blur: none;
+      --card-pad: 22px; --glow: 0 12px 32px rgba(0,0,0,0.32);
     }
     body[data-theme="neon"] { --bg-top:#09262a; --bg-dark:#040d10; --card-bg:#0a1b1f; --drop-bg:#061216; --border-col:#164e63; --accent:#22d3ee; --bright:#ecfeff; }
     body[data-theme="purple"] { --bg-top:#261447; --bg-dark:#0d071a; --card-bg:#190e30; --drop-bg:#110922; --border-col:#4c1d95; --accent:#c4b5fd; --bright:#f5f3ff; }
     body[data-theme="emerald"] { --bg-top:#0b2b22; --bg-dark:#04120e; --card-bg:#0b1f19; --drop-bg:#061611; --border-col:#065f46; --accent:#6ee7b7; --bright:#ecfdf5; }
     body[data-theme="sunset"] { --bg-top:#38182e; --bg-dark:#140912; --card-bg:#24101f; --drop-bg:#190a15; --border-col:#831843; --accent:#fda4af; --bright:#fff1f2; }
-    body[data-font="modern"] { --font-main: 'Outfit', system-ui, sans-serif; --base-size: 18px; }
-    body[data-font="mono"] { --font-main: 'Space Mono', ui-monospace, monospace; --base-size: 15px; }
-    body[data-style="glass"] { --card-bg: rgba(16,32,61,0.58); --drop-bg: rgba(11,23,48,0.52); --card-blur: blur(12px); }
+    body[data-theme="amber"] { --bg-top:#3b2509; --bg-dark:#120b03; --card-bg:#241808; --drop-bg:#170f05; --border-col:#92400e; --accent:#fbbf24; --bright:#fef3c7; }
+    body[data-theme="rose"] { --bg-top:#3d1229; --bg-dark:#14050d; --card-bg:#260c1a; --drop-bg:#180710; --border-col:#9d174d; --accent:#f472b6; --bright:#fce7f3; }
+    body[data-theme="nordic"] { --bg-top:#1e293b; --bg-dark:#0b1120; --card-bg:#152033; --drop-bg:#0e1624; --border-col:#334155; --accent:#93c5fd; --bright:#f1f5f9; }
+
+    body[data-font="caveat"] { --font-main: 'Caveat', cursive; --font-base: 25px; }
+    body[data-font="outfit"] { --font-main: 'Outfit', sans-serif; --font-base: 17px; }
+    body[data-font="inter"] { --font-main: 'Inter', sans-serif; --font-base: 16px; }
+    body[data-font="mono"] { --font-main: 'Space Mono', monospace; --font-base: 14.5px; }
+    body[data-font="serif"] { --font-main: 'Playfair Display', Georgia, serif; --font-base: 17px; }
+
+    body[data-style="glass"] { --card-bg: rgba(16,32,61,0.58); --drop-bg: rgba(11,23,48,0.52); --card-blur: blur(14px); }
+    body[data-style="outline"] { --card-bg: transparent; --drop-bg: rgba(8,18,38,0.45); --border-col: var(--accent); --glow: none; }
+    body[data-density="compact"] { --card-pad: 15px; }
+    body[data-glow="on"] { --glow: 0 0 0 1px rgba(125,211,252,0.16), 0 16px 40px rgba(0,0,0,0.45); }
+    body[data-glow="off"] { --glow: none; }
 
     * { box-sizing: border-box; font-family: var(--font-main); color: var(--accent); }
     body {
-      margin: 0; padding: 22px 16px 72px;
-      background: radial-gradient(circle at top, var(--bg-top), var(--bg-dark) 68%);
-      min-height: 100vh; font-size: var(--base-size); line-height: 1.55;
+      margin: 0; padding: 22px 16px 76px;
+      background: radial-gradient(circle at top, var(--bg-top), var(--bg-dark) 70%);
+      min-height: 100vh; font-size: calc(var(--font-base, 24px) * var(--base-scale)); line-height: 1.55;
     }
-    .container { max-width: 820px; margin: 0 auto; }
+    .container { max-width: 840px; margin: 0 auto; }
     header { text-align: center; margin-bottom: 18px; }
     .badge {
       display: inline-block; padding: 4px 14px; border-radius: 999px;
       border: 1px solid var(--border-col); background: var(--drop-bg);
-      font-size: 0.72em; letter-spacing: 0.04em; color: var(--bright);
+      font-size: 0.72em; letter-spacing: 0.05em; color: var(--bright);
     }
     h1 { font-size: 2.35em; margin: 6px 0 4px; line-height: 1.08; color: var(--bright); }
     .subtitle { font-size: 0.94em; opacity: 0.92; }
 
-    /* Unified single-row nav */
     .nav-strip {
       display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
       justify-content: space-between; margin-bottom: 16px;
@@ -57,19 +69,20 @@ HTML_PAGE = """<!DOCTYPE html>
 
     .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
     .input-pair { display: grid; grid-template-columns: 2.2fr 1fr; gap: 10px; margin-top: 14px; }
-    .custom-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+    .custom-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 12px; }
     .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
     .pros-cons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 12px 0; }
 
     .card {
       background: var(--card-bg); border: 1.5px solid var(--border-col);
       backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur);
-      border-radius: 20px; padding: 22px; margin-bottom: 18px;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.28);
+      border-radius: 20px; padding: var(--card-pad); margin-bottom: 18px;
+      box-shadow: var(--glow);
     }
+    .field-label { display: block; font-size: 0.84em; color: var(--bright); margin-bottom: 4px; font-weight: 700; }
     .drop-zone {
       background: var(--drop-bg); border: 2.5px dashed var(--accent);
-      border-radius: 16px; min-height: 170px; padding: 20px 16px;
+      border-radius: 16px; min-height: 165px; padding: 20px 16px;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       text-align: center; cursor: pointer;
     }
@@ -81,6 +94,7 @@ HTML_PAGE = """<!DOCTYPE html>
       background: var(--drop-bg); border: 1.5px solid var(--accent);
       border-radius: 12px; padding: 9px 14px; font-size: 0.92em; color: var(--bright);
     }
+    input[type="range"] { padding: 4px 0; accent-color: var(--accent); }
     input[type="number"]::-webkit-outer-spin-button,
     input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     input[type="number"] { -moz-appearance: textfield; }
@@ -128,7 +142,7 @@ HTML_PAGE = """<!DOCTYPE html>
     @media (max-width: 560px) { .btn-row, .input-pair, .pros-cons { grid-template-columns: 1fr; } }
   </style>
 </head>
-<body data-theme="navy" data-font="caveat" data-style="solid">
+<body data-theme="navy" data-font="caveat" data-style="solid" data-density="cozy" data-glow="on">
   <div class="container">
     <header>
       <div class="badge">LIVE SEARCH VERIFIED PRICE CHECKER</div>
@@ -147,24 +161,7 @@ HTML_PAGE = """<!DOCTYPE html>
         <button type="button" id="tabHistory" class="tab-btn" onclick="showTab('history')">History (<span id="histCount">0</span>)</button>
         <button type="button" id="tabFavs" class="tab-btn" onclick="showTab('favs')">Saved (<span id="favCount">0</span>)</button>
         <button type="button" id="tabCompare" class="tab-btn" onclick="showTab('compare')">Compare (<span id="cmpCount">0</span>)</button>
-        <button type="button" onclick="togglePanel('customizePanel')">Customize</button>
-      </div>
-    </div>
-
-    <div id="customizePanel" class="card hidden">
-      <div class="title">Customize Your Look</div>
-      <div class="custom-grid">
-        <select id="themeSelect" onchange="applyPrefs()">
-          <option value="navy">Deep Navy</option><option value="neon">Cyber Neon</option>
-          <option value="purple">Midnight Purple</option><option value="emerald">Forest Emerald</option>
-          <option value="sunset">Sunset Slate</option>
-        </select>
-        <select id="fontSelect" onchange="applyPrefs()">
-          <option value="caveat">Caveat</option><option value="modern">Outfit</option><option value="mono">Space Mono</option>
-        </select>
-        <select id="styleSelect" onchange="applyPrefs()">
-          <option value="solid">Classic Solid</option><option value="glass">Frosted Glass</option>
-        </select>
+        <button type="button" id="tabCustomize" class="tab-btn" onclick="showTab('customize')">Customize</button>
       </div>
     </div>
 
@@ -233,12 +230,71 @@ HTML_PAGE = """<!DOCTYPE html>
       <div class="top-bar"><div class="title">Side-by-Side Compare (max 3)</div><button type="button" onclick="clearCompare()">Clear Compare</button></div>
       <div id="compareList"></div>
     </div>
+
+    <div id="viewCustomize" class="card hidden">
+      <div class="top-bar">
+        <div class="title">Customize Appearance</div>
+        <button type="button" onclick="resetPrefs()">Reset Defaults</button>
+      </div>
+      <div class="custom-grid">
+        <div>
+          <label class="field-label" for="themeSelect">Color Theme</label>
+          <select id="themeSelect" class="hint-input" onchange="applyPrefs()">
+            <option value="navy">Deep Navy</option>
+            <option value="neon">Cyber Neon</option>
+            <option value="purple">Midnight Purple</option>
+            <option value="emerald">Forest Emerald</option>
+            <option value="sunset">Sunset Slate</option>
+            <option value="amber">Solar Amber</option>
+            <option value="rose">Rose Quartz</option>
+            <option value="nordic">Nordic Slate</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="fontSelect">Typography</label>
+          <select id="fontSelect" class="hint-input" onchange="applyPrefs()">
+            <option value="caveat">Caveat (Handwritten)</option>
+            <option value="outfit">Outfit (Rounded)</option>
+            <option value="inter">Inter (Clean UI)</option>
+            <option value="mono">Space Mono (Code)</option>
+            <option value="serif">Playfair (Editorial)</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="styleSelect">Card Surface</label>
+          <select id="styleSelect" class="hint-input" onchange="applyPrefs()">
+            <option value="solid">Classic Solid</option>
+            <option value="glass">Frosted Glass</option>
+            <option value="outline">Crisp Outline</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="densitySelect">Spacing Density</label>
+          <select id="densitySelect" class="hint-input" onchange="applyPrefs()">
+            <option value="cozy">Cozy</option>
+            <option value="compact">Compact</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="glowSelect">Card Shadow / Glow</label>
+          <select id="glowSelect" class="hint-input" onchange="applyPrefs()">
+            <option value="on">Soft Depth</option>
+            <option value="off">Flat</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="scaleRange">Text Scale: <span id="scaleVal">100%</span></label>
+          <input id="scaleRange" type="range" min="85" max="125" step="5" value="100" class="hint-input" oninput="applyPrefs()" />
+        </div>
+      </div>
+    </div>
   </div>
 
   <canvas id="camCanvas" class="hidden"></canvas>
   <script>
     let images = [], camStream = null, currentItem = null, busy = false;
-    const HKEY = "pricesnap_history_v2", FKEY = "pricesnap_favs_v1", CKEY = "pricesnap_compare_v1", PKEY = "pricesnap_prefs_v1";
+    const HKEY = "pricesnap_history_v2", FKEY = "pricesnap_favs_v1", CKEY = "pricesnap_compare_v1", PKEY = "pricesnap_prefs_v2";
+    const TABS = ["scan", "history", "favs", "compare", "customize"];
 
     function isMobile() {
       return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "") || (navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent || ""));
@@ -253,25 +309,48 @@ HTML_PAGE = """<!DOCTYPE html>
       el.textContent = m || "";
       el.style.display = m ? "block" : "none";
     }
-    function togglePanel(id) { document.getElementById(id).classList.toggle("hidden"); }
+    function tabViewId(name) {
+      const map = { scan: "viewScan", history: "viewHistory", favs: "viewFavs", compare: "viewCompare", customize: "viewCustomize" };
+      return map[name] || "viewScan";
+    }
+    function tabBtnId(name) {
+      const map = { scan: "tabScan", history: "tabHistory", favs: "tabFavs", compare: "tabCompare", customize: "tabCustomize" };
+      return map[name] || "tabScan";
+    }
     function showTab(name) {
-      ["scan","history","favs","compare"].forEach(function(t) {
-        document.getElementById("view" + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle("hidden", t !== name);
-        const btn = document.getElementById("tab" + t.charAt(0).toUpperCase() + t.slice(1));
-        if (btn) btn.classList.toggle("active", t === name);
+      const target = TABS.indexOf(name) !== -1 ? name : "scan";
+      TABS.forEach(function(t) {
+        document.getElementById(tabViewId(t)).classList.toggle("hidden", t !== target);
+        document.getElementById(tabBtnId(t)).classList.toggle("active", t === target);
       });
-      if (name === "history") renderHist();
-      if (name === "favs") renderFavs();
-      if (name === "compare") renderCompare();
+      if (target === "history") renderHist();
+      if (target === "favs") renderFavs();
+      if (target === "compare") renderCompare();
     }
     function applyPrefs() {
       const theme = document.getElementById("themeSelect").value;
       const font = document.getElementById("fontSelect").value;
       const style = document.getElementById("styleSelect").value;
+      const density = document.getElementById("densitySelect").value;
+      const glow = document.getElementById("glowSelect").value;
+      const scalePct = Number(document.getElementById("scaleRange").value) || 100;
       document.body.setAttribute("data-theme", theme);
       document.body.setAttribute("data-font", font);
       document.body.setAttribute("data-style", style);
-      try { localStorage.setItem(PKEY, JSON.stringify({ theme: theme, font: font, style: style })); } catch (e) {}
+      document.body.setAttribute("data-density", density);
+      document.body.setAttribute("data-glow", glow);
+      document.documentElement.style.setProperty("--base-scale", String(scalePct / 100));
+      document.getElementById("scaleVal").textContent = scalePct + "%";
+      try { localStorage.setItem(PKEY, JSON.stringify({ theme: theme, font: font, style: style, density: density, glow: glow, scalePct: scalePct })); } catch (e) {}
+    }
+    function resetPrefs() {
+      document.getElementById("themeSelect").value = "navy";
+      document.getElementById("fontSelect").value = "caveat";
+      document.getElementById("styleSelect").value = "solid";
+      document.getElementById("densitySelect").value = "cozy";
+      document.getElementById("glowSelect").value = "on";
+      document.getElementById("scaleRange").value = "100";
+      applyPrefs();
     }
     function loadPrefs() {
       try {
@@ -279,6 +358,9 @@ HTML_PAGE = """<!DOCTYPE html>
         if (p.theme) document.getElementById("themeSelect").value = p.theme;
         if (p.font) document.getElementById("fontSelect").value = p.font;
         if (p.style) document.getElementById("styleSelect").value = p.style;
+        if (p.density) document.getElementById("densitySelect").value = p.density;
+        if (p.glow) document.getElementById("glowSelect").value = p.glow;
+        if (p.scalePct) document.getElementById("scaleRange").value = String(p.scalePct);
       } catch (e) {}
       applyPrefs();
     }
@@ -330,9 +412,7 @@ HTML_PAGE = """<!DOCTYPE html>
       }
       box.classList.add("fs-fake");
       updateFsLabel();
-      if (box.requestFullscreen) {
-        box.requestFullscreen().catch(function() {});
-      }
+      if (box.requestFullscreen) { box.requestFullscreen().catch(function() {}); }
     }
     document.addEventListener("fullscreenchange", updateFsLabel);
     function closeCam() {
@@ -601,13 +681,13 @@ HTML_PAGE = """<!DOCTYPE html>
       const files = Array.prototype.slice.call(e.dataTransfer.files || []).filter(function(f) { return f.type.indexOf("image/") === 0; });
       onFiles({ target: { files: files, value: "" } });
     });
-    loadPrefs(); updateCounts();
+    loadPrefs(); updateCounts(); showTab("scan");
   </script>
 </body>
 </html>"""
 
 SYSTEM_PROMPT = """Always use live Google Search results to verify whether the product exists, its real release status, current pricing, stock, and stores.
-Return ONLY valid JSON:
+Output ONLY a single raw JSON object with NO markdown fences, NO intro text, and NO trailing text:
 {
   "productName": "Product name",
   "confidenceLabel": "High Confidence | Medium Confidence | Low Confidence",
@@ -628,10 +708,12 @@ Return ONLY valid JSON:
 Include 3 mainstream stores sorted cheapest to most expensive with valid searchUrl links (e.g. https://www.google.com/search?q=...). Support text-only queries."""
 
 def extract_json(text):
-    m = re.search(r"\\{.*\\}", text or "", re.S)
-    if not m:
+    cleaned = re.sub(r"```(?:json)?|```", "", text or "", flags=re.I).strip()
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start == -1 or end == -1 or end <= start:
         raise ValueError("Model did not return JSON.")
-    return json.loads(m.group(0))
+    return json.loads(cleaned[start:end + 1])
 
 def parse_data_url(raw):
     mime = "image/jpeg"
@@ -670,22 +752,26 @@ def analyze():
                 temperature=0.2,
                 tools=[types.Tool(google_search=types.GoogleSearch())],
             )
+            resp = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=contents,
+                config=cfg,
+            )
             try:
-                resp = client.models.generate_content(
-                    model="gemini-3.5-flash-lite",
-                    contents=contents,
-                    config=cfg,
-                )
+                parsed = extract_json(resp.text)
             except Exception:
-                resp = client.models.generate_content(
+                retry_contents = contents + [f"Convert this grounded answer strictly into the required JSON schema with no markdown:\n{(resp.text or '')[:4000]}"]
+                retry_resp = client.models.generate_content(
                     model="gemini-3.5-flash-lite",
-                    contents=contents,
+                    contents=retry_contents,
                     config=types.GenerateContentConfig(
                         system_instruction=SYSTEM_PROMPT,
-                        temperature=0.2,
+                        temperature=0.1,
+                        response_mime_type="application/json",
                     ),
                 )
-        return jsonify(extract_json(resp.text))
+                parsed = extract_json(retry_resp.text)
+        return jsonify(parsed)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
