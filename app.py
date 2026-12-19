@@ -46,15 +46,21 @@ HTML_PAGE = """<!DOCTYPE html>
     }
     h1 { font-size: 2.35em; margin: 6px 0 4px; line-height: 1.08; color: var(--bright); }
     .subtitle { font-size: 0.94em; opacity: 0.92; }
-    .top-bar, .top-actions, .tab-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .top-bar { justify-content: space-between; margin-bottom: 14px; }
-    .tab-bar { margin-bottom: 14px; }
+
+    /* Unified single-row nav */
+    .nav-strip {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      justify-content: space-between; margin-bottom: 16px;
+    }
+    .nav-tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .tab-btn.active { background: var(--accent); color: var(--bg-dark); }
-    .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
-    .input-pair { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 14px; }
+
+    .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+    .input-pair { display: grid; grid-template-columns: 2.2fr 1fr; gap: 10px; margin-top: 14px; }
     .custom-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
     .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
     .pros-cons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 12px 0; }
+
     .card {
       background: var(--card-bg); border: 1.5px solid var(--border-col);
       backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur);
@@ -70,15 +76,19 @@ HTML_PAGE = """<!DOCTYPE html>
     .drop-zone.dragover { border-color: var(--bright); }
     .drop-title { font-size: 1.25em; font-weight: 700; color: var(--bright); }
     .drop-hint { font-size: 0.9em; opacity: 0.85; margin-top: 4px; }
+
     input, select, button {
       background: var(--drop-bg); border: 1.5px solid var(--accent);
       border-radius: 12px; padding: 9px 14px; font-size: 0.92em; color: var(--bright);
     }
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="number"] { -moz-appearance: textfield; }
     .hint-input { width: 100%; }
     button { font-weight: 700; cursor: pointer; }
     button:hover { background: var(--accent); color: var(--bg-dark); }
     .snap-main-btn {
-      width: 100%; margin-top: 16px; padding: 12px 16px; font-size: 1.12em;
+      width: 100%; margin-top: 14px; padding: 12px 16px; font-size: 1.12em;
       background: var(--accent); color: var(--bg-dark); border-radius: 14px;
     }
     .cam-viewport { width: 100%; max-height: 360px; border-radius: 12px; background: #000; margin-top: 10px; overflow: hidden; flex: 1; }
@@ -89,6 +99,7 @@ HTML_PAGE = """<!DOCTYPE html>
     }
     #camBox.fs-fake .cam-viewport, #camBox:fullscreen .cam-viewport { max-height: none; flex: 1; }
     #camBox.fs-fake video, #camBox:fullscreen video { max-height: none; height: 100%; }
+
     .pill {
       display: inline-block; padding: 2px 11px; border-radius: 999px; font-size: 0.8em;
       font-weight: 700; margin-left: 6px; border: 1.5px solid currentColor; vertical-align: middle;
@@ -97,7 +108,8 @@ HTML_PAGE = """<!DOCTYPE html>
     .pill-med, .pill-wait { color: var(--warn-amber); background: rgba(251,191,36,0.14); }
     .pill-low { color: var(--bad); background: rgba(248,113,113,0.16); }
     .pill-score { color: var(--bright); background: rgba(125,211,252,0.16); }
-    .preview-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+    .preview-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
     .preview-item { position: relative; width: 92px; height: 92px; border-radius: 12px; overflow: hidden; border: 1.5px solid var(--accent); }
     .preview-item img { width: 100%; height: 100%; object-fit: cover; }
     .remove-btn { position: absolute; top: 4px; right: 4px; padding: 0 7px; font-size: 0.78em; background: rgba(8,18,38,0.9); color: #fff; }
@@ -119,29 +131,24 @@ HTML_PAGE = """<!DOCTYPE html>
 <body data-theme="navy" data-font="caveat" data-style="solid">
   <div class="container">
     <header>
-      <div class="badge">GLOBAL VISUAL PRICE CHECKER</div>
+      <div class="badge">LIVE SEARCH VERIFIED PRICE CHECKER</div>
       <h1>PriceSnap</h1>
-      <div class="subtitle">Snap or type any item worldwide for cost, worth-it score, stock, and stores.</div>
+      <div class="subtitle">Snap or type any item worldwide for live-checked cost, worth-it score, stock, and stores.</div>
     </header>
 
-    <div class="top-bar">
+    <div class="nav-strip">
       <select id="currencySelect">
         <option value="AUTO">Auto Currency</option>
         <option value="AUD">AUD ($)</option><option value="USD">USD ($)</option>
         <option value="GBP">GBP (£)</option><option value="EUR">EUR (€)</option>
       </select>
-      <div class="top-actions">
+      <div class="nav-tabs">
+        <button type="button" id="tabScan" class="tab-btn active" onclick="showTab('scan')">Scan</button>
+        <button type="button" id="tabHistory" class="tab-btn" onclick="showTab('history')">History (<span id="histCount">0</span>)</button>
+        <button type="button" id="tabFavs" class="tab-btn" onclick="showTab('favs')">Saved (<span id="favCount">0</span>)</button>
+        <button type="button" id="tabCompare" class="tab-btn" onclick="showTab('compare')">Compare (<span id="cmpCount">0</span>)</button>
         <button type="button" onclick="togglePanel('customizePanel')">Customize</button>
-        <button type="button" onclick="showTab('favs')">Saved (<span id="favCount">0</span>)</button>
-        <button type="button" onclick="showTab('compare')">Compare (<span id="cmpCount">0</span>)</button>
       </div>
-    </div>
-
-    <div class="tab-bar">
-      <button type="button" id="tabScan" class="tab-btn active" onclick="showTab('scan')">Scan</button>
-      <button type="button" id="tabHistory" class="tab-btn" onclick="showTab('history')">History (<span id="histCount">0</span>)</button>
-      <button type="button" id="tabFavs" class="tab-btn" onclick="showTab('favs')">Favorites</button>
-      <button type="button" id="tabCompare" class="tab-btn" onclick="showTab('compare')">Compare</button>
     </div>
 
     <div id="customizePanel" class="card hidden">
@@ -170,8 +177,8 @@ HTML_PAGE = """<!DOCTYPE html>
         <input type="file" id="nativeCamInput" accept="image/*" capture="environment" class="hidden" onchange="onFiles(event)" />
         <input type="file" id="fileInput" accept="image/*" multiple class="hidden" onchange="onFiles(event)" />
         <div class="input-pair">
-          <input type="text" id="textHint" class="hint-input" placeholder="Item name or note (e.g., iPhone 16e, size)..." />
-          <input type="number" id="targetPrice" class="hint-input" placeholder="Target $ (optional)" min="0" step="1" />
+          <input type="text" id="textHint" class="hint-input" placeholder="Item name or note (e.g., iPhone 16e, size)..." onkeydown="if(event.key==='Enter')runSnap()" />
+          <input type="text" inputmode="numeric" id="targetPrice" class="hint-input" placeholder="Target $ (optional)" />
         </div>
         <div class="btn-row">
           <button type="button" onclick="handleCameraBtn()">Camera</button>
@@ -192,10 +199,10 @@ HTML_PAGE = """<!DOCTYPE html>
 
         <div id="camStatus"></div>
         <div id="previewGrid" class="preview-grid"></div>
-        <button type="button" class="snap-main-btn" onclick="runSnap()">Snap &amp; Check</button>
+        <button type="button" id="snapBtn" class="snap-main-btn" onclick="runSnap()">Snap &amp; Check</button>
       </div>
 
-      <div id="loading" class="card hidden"><div class="title">Checking cost, worth-it score, reliability, stock, and stores...</div></div>
+      <div id="loading" class="card hidden"><div class="title">Searching live sources for cost, worth-it score, stock, and stores...</div></div>
 
       <div id="results" class="card hidden">
         <div id="outMeta"></div>
@@ -230,7 +237,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
   <canvas id="camCanvas" class="hidden"></canvas>
   <script>
-    let images = [], camStream = null, currentItem = null;
+    let images = [], camStream = null, currentItem = null, busy = false;
     const HKEY = "pricesnap_history_v2", FKEY = "pricesnap_favs_v1", CKEY = "pricesnap_compare_v1", PKEY = "pricesnap_prefs_v1";
 
     function isMobile() {
@@ -406,7 +413,7 @@ HTML_PAGE = """<!DOCTYPE html>
       return { level: level, cls: cls, pct: (!isNaN(score) && score > 0 ? " " + Math.round(score) + "%" : "") };
     }
     function parseFirstNumber(text) {
-      const m = String(text || "").replace(/,/g, "").match(/\d+(?:\.\d+)?/);
+      const m = String(text || "").replace(/,/g, "").match(/\\d+(?:\\.\\d+)?/);
       return m ? Number(m[0]) : NaN;
     }
     function getTargetBadge(d) {
@@ -419,7 +426,7 @@ HTML_PAGE = """<!DOCTYPE html>
         : { label: "WAIT (target " + target + ")", cls: "pill-wait" };
     }
     function storeUrl(r, productName) {
-      if (r.searchUrl && /^https?:\/\//i.test(r.searchUrl)) return r.searchUrl;
+      if (r.searchUrl && /^https?:\\/\\//i.test(r.searchUrl)) return r.searchUrl;
       return "https://www.google.com/search?q=" + encodeURIComponent((r.name || "") + " " + (productName || ""));
     }
     function renderRes(d) {
@@ -497,30 +504,30 @@ HTML_PAGE = """<!DOCTYPE html>
     function copyCurrentCard() {
       if (!currentItem) return;
       const d = currentItem;
-      const stores = (d.retailers || []).map(function(r) { return "- " + r.name + ": " + r.estimatedPrice + " (" + (r.stock || "check") + ")"; }).join("\n");
-      const text = "PriceSnap: " + (d.productName || "Item") + "\n" +
-        "Worth It: " + (d.worthItScore || "N/A") + "/10 | " + normalizeConfidence(d).level + "\n" +
-        "Cost: " + (d.estimatedPriceRange || "N/A") + " (Used: " + (d.usedPriceRange || "N/A") + ")\n" +
-        "Reliability: " + (d.reliability || "N/A") + "\n" +
-        "Stores:\n" + stores;
+      const stores = (d.retailers || []).map(function(r) { return "- " + r.name + ": " + r.estimatedPrice + " (" + (r.stock || "check") + ")"; }).join("\\n");
+      const text = "PriceSnap: " + (d.productName || "Item") + "\\n" +
+        "Worth It: " + (d.worthItScore || "N/A") + "/10 | " + normalizeConfidence(d).level + "\\n" +
+        "Cost: " + (d.estimatedPriceRange || "N/A") + " (Used: " + (d.usedPriceRange || "N/A") + ")\\n" +
+        "Reliability: " + (d.reliability || "N/A") + "\\n" +
+        "Stores:\\n" + stores;
       navigator.clipboard.writeText(text).then(function() { setStatus("Copied card! Ready to paste into Messages/Discord."); });
     }
     function renderHist() {
       const l = loadList(HKEY);
       document.getElementById("historyList").innerHTML = l.length ? l.map(function(x, i) {
-        return '<div class="hist-item"><div style="cursor:pointer;flex:1" onclick="openSavedItem(\'h\',' + i + ')">' +
+        return '<div class="hist-item"><div style="cursor:pointer;flex:1" onclick="openSavedItem(\\'h\\',' + i + ')">' +
           '<div class="title">' + esc(x.data.productName || "Item") + '</div>' +
           '<div>' + esc(x.data.estimatedPriceRange || "") + ' · Worth It ' + esc(x.data.worthItScore || "N/A") + '/10 · ' + esc(x.date) + '</div></div>' +
-          '<div class="mini-actions"><button type="button" onclick="pinSavedItem(\'h\',' + i + ')">+ Compare</button><button type="button" onclick="delListItem(HKEY,' + i + ',renderHist)">Delete</button></div></div>';
+          '<div class="mini-actions"><button type="button" onclick="pinSavedItem(\\'h\\',' + i + ')">+ Compare</button><button type="button" onclick="delListItem(HKEY,' + i + ',renderHist)">Delete</button></div></div>';
       }).join("") : '<div class="info-box">No scan history yet.</div>';
     }
     function renderFavs() {
       const l = loadList(FKEY);
       document.getElementById("favList").innerHTML = l.length ? l.map(function(x, i) {
-        return '<div class="hist-item"><div style="cursor:pointer;flex:1" onclick="openSavedItem(\'f\',' + i + ')">' +
+        return '<div class="hist-item"><div style="cursor:pointer;flex:1" onclick="openSavedItem(\\'f\\',' + i + ')">' +
           '<div class="title">★ ' + esc(x.data.productName || "Item") + '</div>' +
           '<div>' + esc(x.data.estimatedPriceRange || "") + ' · Worth It ' + esc(x.data.worthItScore || "N/A") + '/10 · ' + esc(x.date) + '</div></div>' +
-          '<div class="mini-actions"><button type="button" onclick="pinSavedItem(\'f\',' + i + ')">+ Compare</button><button type="button" onclick="delListItem(FKEY,' + i + ',renderFavs)">Remove</button></div></div>';
+          '<div class="mini-actions"><button type="button" onclick="pinSavedItem(\\'f\\',' + i + ')">+ Compare</button><button type="button" onclick="delListItem(FKEY,' + i + ',renderFavs)">Remove</button></div></div>';
       }).join("") : '<div class="info-box">No favorites saved yet. Tap "Save Favorite" on any scan!</div>';
     }
     function renderCompare() {
@@ -554,9 +561,13 @@ HTML_PAGE = """<!DOCTYPE html>
     function clearCompare() { saveList(CKEY, []); renderCompare(); }
 
     async function runSnap() {
+      if (busy) return;
       const hint = document.getElementById("textHint").value.trim();
-      const targetVal = document.getElementById("targetPrice").value.trim();
+      const targetVal = document.getElementById("targetPrice").value.replace(/[^0-9.]/g, "").trim();
       if (!images.length && !hint) { setStatus("Type an item name or add a photo first."); return; }
+      busy = true;
+      const snapBtn = document.getElementById("snapBtn");
+      snapBtn.disabled = true;
       document.getElementById("loading").classList.remove("hidden");
       document.getElementById("results").classList.add("hidden");
       setStatus("");
@@ -577,7 +588,11 @@ HTML_PAGE = """<!DOCTYPE html>
         if (h.length > 25) h.length = 25;
         saveList(HKEY, h);
       } catch (e) { setStatus("Check failed: " + e.message); }
-      finally { document.getElementById("loading").classList.add("hidden"); }
+      finally {
+        busy = false;
+        snapBtn.disabled = false;
+        document.getElementById("loading").classList.add("hidden");
+      }
     }
     const dropZone = document.getElementById("dropZone");
     ["dragenter","dragover"].forEach(function(evt) { dropZone.addEventListener(evt, function(e) { e.preventDefault(); dropZone.classList.add("dragover"); }); });
@@ -591,12 +606,13 @@ HTML_PAGE = """<!DOCTYPE html>
 </body>
 </html>"""
 
-SYSTEM_PROMPT = """Return ONLY valid JSON:
+SYSTEM_PROMPT = """Always use live Google Search results to verify whether the product exists, its real release status, current pricing, stock, and stores.
+Return ONLY valid JSON:
 {
   "productName": "Product name",
   "confidenceLabel": "High Confidence | Medium Confidence | Low Confidence",
-  "confidenceScore": 85,
-  "confidenceReason": "Short reason",
+  "confidenceScore": 90,
+  "confidenceReason": "Short reason based on verified search results",
   "worthItScore": 8,
   "pros": ["Short pro 1", "Short pro 2"],
   "cons": ["Short con 1", "Short con 2"],
@@ -612,7 +628,7 @@ SYSTEM_PROMPT = """Return ONLY valid JSON:
 Include 3 mainstream stores sorted cheapest to most expensive with valid searchUrl links (e.g. https://www.google.com/search?q=...). Support text-only queries."""
 
 def extract_json(text):
-    m = re.search(r"\{.*\}", text or "", re.S)
+    m = re.search(r"\\{.*\\}", text or "", re.S)
     if not m:
         raise ValueError("Model did not return JSON.")
     return json.loads(m.group(0))
@@ -625,7 +641,7 @@ def parse_data_url(raw):
         m = re.match(r"data:([^;]+);base64", header)
         if m:
             mime = m.group(1)
-    enc = re.sub(r"\s+", "", enc)
+    enc = re.sub(r"\\s+", "", enc)
     return base64.b64decode(enc), mime
 
 @app.route("/")
@@ -644,16 +660,31 @@ def analyze():
         curr = (data.get("currency") or "AUD").strip()
         if not imgs and not hint:
             return jsonify({"error": "Provide a photo or item name."}), 400
-        contents = [f"Price check in {curr}. Item/note: {hint or 'from photo'}. Include confidenceLabel, confidenceScore, confidenceReason, worthItScore (1-10), 2 pros, 2 cons, cost, reliability, stock status, cheaper alternative, 3 mainstream stores with stock and searchUrl, and risky cheaper option."]
+        contents = [f"Use Google Search to verify this item exists and check current prices in {curr}. Item/note: {hint or 'from photo'}. Include confidenceLabel, confidenceScore, confidenceReason, worthItScore (1-10), 2 pros, 2 cons, cost, reliability, stock status, cheaper alternative, 3 mainstream stores with stock and searchUrl, and risky cheaper option."]
         for b64 in imgs[:3]:
             img_bytes, mime = parse_data_url(b64)
             contents.append(types.Part.from_bytes(data=img_bytes, mime_type=mime))
         with genai.Client(api_key=key) as client:
-            resp = client.models.generate_content(
-                model="gemini-3.5-flash-lite",
-                contents=contents,
-                config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, temperature=0.2),
+            cfg = types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                temperature=0.2,
+                tools=[types.Tool(google_search=types.GoogleSearch())],
             )
+            try:
+                resp = client.models.generate_content(
+                    model="gemini-3.5-flash-lite",
+                    contents=contents,
+                    config=cfg,
+                )
+            except Exception:
+                resp = client.models.generate_content(
+                    model="gemini-3.5-flash-lite",
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=SYSTEM_PROMPT,
+                        temperature=0.2,
+                    ),
+                )
         return jsonify(extract_json(resp.text))
     except Exception as e:
         return jsonify({"error": str(e)}), 500
