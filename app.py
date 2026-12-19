@@ -75,7 +75,10 @@ HTML_PAGE = """<!DOCTYPE html>
       width: 100%; margin-top: 16px; padding: 12px 16px; font-size: 1.12em;
       background: var(--accent); color: var(--bg-dark); border-radius: 14px;
     }
-    video { width: 100%; max-height: 300px; border-radius: 12px; background: #000; margin-top: 10px; }
+    .cam-viewport { width: 100%; max-height: 320px; border-radius: 12px; background: #000; margin-top: 10px; overflow: hidden; position: relative; }
+    video { width: 100%; max-height: 320px; display: block; object-fit: cover; transform-origin: center center; }
+    .zoom-bar { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+    .zoom-bar input[type="range"] { flex: 1; padding: 0; accent-color: var(--accent); }
     .preview-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
     .preview-item { position: relative; width: 96px; height: 96px; border-radius: 12px; overflow: hidden; border: 1.5px solid var(--accent); }
     .preview-item img { width: 100%; height: 100%; object-fit: cover; }
@@ -146,11 +149,17 @@ HTML_PAGE = """<!DOCTYPE html>
       </div>
 
       <div id="camBox" class="info-box hidden">
-        <video id="camVideo" autoplay playsinline muted></video>
+        <div class="cam-viewport">
+          <video id="camVideo" autoplay playsinline muted></video>
+        </div>
+        <div class="zoom-bar">
+          <span>Zoom: <b id="zoomVal">1.0x</b></span>
+          <input id="zoomRange" type="range" min="1" max="3" step="0.1" value="1" oninput="setZoom(this.value)" />
+        </div>
         <div class="btn-row">
           <button type="button" onclick="snapFrame()">Snap Frame</button>
+          <button type="button" onclick="flipCam()">Flip Camera</button>
           <button type="button" onclick="closeCam()">Close Camera</button>
-          <button type="button" onclick="document.getElementById('fileInput').click()">File Picker</button>
         </div>
       </div>
 
@@ -172,7 +181,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
   <canvas id="camCanvas" class="hidden"></canvas>
   <script>
-    let images = [], camStream = null;
+    let images = [], camStream = null, facingMode = "environment", hwZoomActive = false, cssZoom = 1;
     const HKEY = "pricesnap_history_v1", PKEY = "pricesnap_prefs_v1";
 
     function esc(s) {
@@ -220,22 +229,76 @@ HTML_PAGE = """<!DOCTYPE html>
       if (tz.indexOf("Europe") !== -1) return "EUR";
       return "USD";
     }
-    async function openCam() {
+    function updateVideoTransform() {
+      const v = document.getElementById("camVideo");
+      const mirror = facingMode === "user" ? "scaleX(-1) " : "";
+      const scale = hwZoomActive ? "" : "scale(" + cssZoom + ")";
+      v.style.transform = (mirror + scale).trim();
+    }
+    async function configureZoomRange() {
+      const range = document.getElementById("zoomRange");
+      hwZoomActive = false; cssZoom = 1;
+      range.min = 1; range.max = 3; range.step = 0.1; range.value = 1;
+      document.getElementById("zoomVal").textContent = "1.0x";
+      if (!camStream) return;
+      const track = camStream.getVideoTracks()[0];
+      if (!track || !track.getCapabilities) { updateVideoTransform(); return; }
+      const caps = track.getCapabilities();
+      if (caps && caps.zoom && caps.zoom.max > caps.zoom.min) {
+        range.min = caps.zoom.min;
+        range.max = Math.min(caps.zoom.max, 6);
+        range.step = caps.zoom.step || 0.1;
+        const cur = (track.getSettings && track.getSettings().zoom) || caps.zoom.min;
+        range.value = cur;
+        document.getElementById("zoomVal").textContent = Number(cur).toFixed(1) + "x";
+        hwZoomActive = true;
+      }
+      updateVideoTransform();
+    }
+    async function setZoom(val) {
+      const num = Number(val) || 1;
+      document.getElementById("zoomVal").textContent = num.toFixed(1) + "x";
+      if (hwZoomActive && camStream) {
+        const track = camStream.getVideoTracks()[0];
+        try {
+          await track.applyConstraints({ advanced: [{ zoom: num }] });
+          return;
+        } catch (e) { hwZoomActive = false; }
+      }
+      cssZoom = num;
+      updateVideoTransform();
+    }
+    async function openCam(preferredFacing) {
+      if (preferredFacing) facingMode = preferredFacing;
       setStatus("Requesting camera...");
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setStatus("Webcam API unavailable here. Use Upload or File Picker.");
+        setStatus("Webcam API unavailable here. Use Upload.");
         return;
       }
+      if (camStream) { camStream.getTracks().forEach(function(t) { t.stop(); }); camStream = null; }
       try {
-        camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        const v = document.getElementById("camVideo");
-        v.srcObject = camStream;
-        document.getElementById("camBox").classList.remove("hidden");
-        await v.play();
-        setStatus("Camera live.");
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: facingMode } },
+          audio: false
+        });
       } catch (e) {
-        setStatus("Camera blocked (" + e.name + "): " + e.message + "\\nCheck macOS Camera permissions or use Upload.");
+        try {
+          camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        } catch (e2) {
+          setStatus("Camera blocked (" + e2.name + "): " + e2.message + "\\nCheck Camera permissions or use Upload.");
+          return;
+        }
       }
+      const v = document.getElementById("camVideo");
+      v.srcObject = camStream;
+      document.getElementById("camBox").classList.remove("hidden");
+      await v.play();
+      await configureZoomRange();
+      setStatus("Camera live (" + (facingMode === "user" ? "front" : "back") + ").");
+    }
+    async function flipCam() {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      await openCam(facingMode);
     }
     function closeCam() {
       if (camStream) { camStream.getTracks().forEach(function(t) { t.stop(); }); camStream = null; }
@@ -245,8 +308,16 @@ HTML_PAGE = """<!DOCTYPE html>
     function snapFrame() {
       const v = document.getElementById("camVideo"), c = document.getElementById("camCanvas");
       if (!v.videoWidth) { setStatus("Camera not ready yet."); return; }
-      c.width = v.videoWidth; c.height = v.videoHeight;
-      c.getContext("2d").drawImage(v, 0, 0);
+      const vw = v.videoWidth, vh = v.videoHeight;
+      const cropW = hwZoomActive ? vw : vw / cssZoom;
+      const cropH = hwZoomActive ? vh : vh / cssZoom;
+      const sx = (vw - cropW) / 2, sy = (vh - cropH) / 2;
+      const outScale = Math.min(1, 900 / Math.max(cropW, cropH));
+      c.width = Math.round(cropW * outScale);
+      c.height = Math.round(cropH * outScale);
+      const ctx = c.getContext("2d");
+      if (facingMode === "user") { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(v, sx, sy, cropW, cropH, 0, 0, c.width, c.height);
       images.push(c.toDataURL("image/jpeg", 0.78));
       renderPreviews(); closeCam(); setStatus("Captured frame.");
     }
