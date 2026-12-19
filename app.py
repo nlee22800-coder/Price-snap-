@@ -412,7 +412,8 @@ def analyze():
         for b64 in imgs:
             enc = b64.split(",", 1)[1] if "," in b64 else b64
             contents.append(types.Part.from_bytes(data=base64.b64decode(enc), mime_type="image/jpeg"))
-        resp = genai.Client(api_key=key).models.generate_content(
+        client = genai.Client(api_key=key)
+        resp = client.models.generate_content(
             model="gemini-3.5-flash-lite",
             contents=contents,
             config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, temperature=0.2),
