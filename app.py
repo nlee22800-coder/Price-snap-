@@ -75,8 +75,21 @@ HTML_PAGE = """<!DOCTYPE html>
       width: 100%; margin-top: 16px; padding: 12px 16px; font-size: 1.12em;
       background: var(--accent); color: var(--bg-dark); border-radius: 14px;
     }
-    .cam-viewport { width: 100%; max-height: 360px; border-radius: 12px; background: #000; margin-top: 10px; overflow: hidden; }
-    video { width: 100%; max-height: 360px; display: block; object-fit: cover; }
+    .cam-viewport { width: 100%; max-height: 360px; border-radius: 12px; background: #000; margin-top: 10px; overflow: hidden; flex: 1; }
+    video { width: 100%; height: 100%; max-height: 360px; display: block; object-fit: contain; }
+    #camBox.fs-fake {
+      position: fixed; inset: 0; z-index: 9999; margin: 0; border-radius: 0;
+      background: #040914; display: flex; flex-direction: column; padding: 18px;
+    }
+    #camBox.fs-fake .cam-viewport, #camBox:fullscreen .cam-viewport { max-height: none; flex: 1; }
+    #camBox.fs-fake video, #camBox:fullscreen video { max-height: none; height: 100%; }
+    .conf-pill {
+      display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 0.84em;
+      font-weight: 700; margin-left: 8px; border: 1.5px solid currentColor;
+    }
+    .conf-high { color: #6ee7b7; background: rgba(16,185,129,0.14); }
+    .conf-med { color: #fde68a; background: rgba(251,191,36,0.14); }
+    .conf-low { color: #fca5a5; background: rgba(248,113,113,0.16); }
     .preview-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
     .preview-item { position: relative; width: 96px; height: 96px; border-radius: 12px; overflow: hidden; border: 1.5px solid var(--accent); }
     .preview-item img { width: 100%; height: 100%; object-fit: cover; }
@@ -151,8 +164,9 @@ HTML_PAGE = """<!DOCTYPE html>
         <div class="cam-viewport">
           <video id="camVideo" autoplay playsinline muted></video>
         </div>
-        <div class="btn-row" style="grid-template-columns: repeat(2, 1fr);">
+        <div class="btn-row" style="grid-template-columns: repeat(3, 1fr);">
           <button type="button" onclick="snapFrame()">Snap Frame</button>
+          <button type="button" id="fsBtn" onclick="toggleFullscreenCam()">Fullscreen</button>
           <button type="button" onclick="closeCam()">Close Camera</button>
         </div>
       </div>
@@ -251,7 +265,45 @@ HTML_PAGE = """<!DOCTYPE html>
         setStatus("Camera blocked (" + e.name + "): " + e.message + "\\nCheck permissions or use Upload.");
       }
     }
+    function updateFsLabel() {
+      const box = document.getElementById("camBox");
+      const active = document.fullscreenElement === box || box.classList.contains("fs-fake");
+      document.getElementById("fsBtn").textContent = active ? "Exit Fullscreen" : "Fullscreen";
+    }
+    async function toggleFullscreenCam() {
+      const box = document.getElementById("camBox");
+      if (document.fullscreenElement === box) {
+        try { await document.exitFullscreen(); } catch (e) {}
+        box.classList.remove("fs-fake");
+        updateFsLabel();
+        return;
+      }
+      if (box.classList.contains("fs-fake")) {
+        box.classList.remove("fs-fake");
+        updateFsLabel();
+        return;
+      }
+      if (box.requestFullscreen) {
+        try {
+          await box.requestFullscreen();
+          updateFsLabel();
+          return;
+        } catch (e) {}
+      }
+      box.classList.add("fs-fake");
+      updateFsLabel();
+    }
+    document.addEventListener("fullscreenchange", updateFsLabel);
+    function exitFullscreenCam() {
+      const box = document.getElementById("camBox");
+      box.classList.remove("fs-fake");
+      if (document.fullscreenElement === box && document.exitFullscreen) {
+        document.exitFullscreen().catch(function() {});
+      }
+      updateFsLabel();
+    }
     function closeCam() {
+      exitFullscreenCam();
       if (camStream) { camStream.getTracks().forEach(function(t) { t.stop(); }); camStream = null; }
       document.getElementById("camVideo").srcObject = null;
       document.getElementById("camBox").classList.add("hidden");
@@ -322,7 +374,8 @@ HTML_PAGE = """<!DOCTYPE html>
       const l = getHist();
       document.getElementById("histCount").textContent = l.length;
       document.getElementById("historyList").innerHTML = l.length ? l.map(function(x, i) {
-        return '<div class="hist-item"><div style="cursor:pointer;flex:1" onclick="loadHist(' + i + ')"><div class="title">' + esc(x.data.productName || "Item") + '</div><div>' + esc(x.data.estimatedPriceRange || "") + ' · ' + esc(x.date) + '</div></div><button type="button" onclick="delHist(' + i + ')">Delete</button></div>';
+        const lvl = normalizeConfidence(x.data).level;
+        return '<div class="hist-item"><div style="cursor:pointer;flex:1" onclick="loadHist(' + i + ')"><div class="title">' + esc(x.data.productName || "Item") + '</div><div>' + esc(x.data.estimatedPriceRange || "") + ' · ' + esc(lvl) + ' · ' + esc(x.date) + '</div></div><button type="button" onclick="delHist(' + i + ')">Delete</button></div>';
       }).join("") : '<div class="info-box">No saved scans yet.</div>';
     }
     function loadHist(i) {
@@ -331,15 +384,27 @@ HTML_PAGE = """<!DOCTYPE html>
       renderRes(x.data);
       document.getElementById("historyPanel").classList.add("hidden");
     }
+    function normalizeConfidence(d) {
+      const raw = String(d.confidenceLabel || d.confidence || "").toLowerCase();
+      const score = Number(d.confidenceScore);
+      let level = "Medium Confidence";
+      if (raw.indexOf("high") !== -1 || (!isNaN(score) && score >= 80)) level = "High Confidence";
+      else if (raw.indexOf("low") !== -1 || (!isNaN(score) && score < 55)) level = "Low Confidence";
+      const cls = level === "High Confidence" ? "conf-high" : (level === "Low Confidence" ? "conf-low" : "conf-med");
+      const pct = !isNaN(score) && score > 0 ? " (" + Math.round(score) + "%)" : "";
+      return { level: level, cls: cls, pct: pct };
+    }
     function renderRes(d) {
       const stores = d.retailers || [];
+      const conf = normalizeConfidence(d);
       document.getElementById("outMeta").innerHTML =
-        '<div class="title">' + esc(d.productName || "Item") + '</div>' +
+        '<div class="title">' + esc(d.productName || "Item") + '<span class="conf-pill ' + conf.cls + '">' + esc(conf.level + conf.pct) + '</span></div>' +
         '<div class="info-box">' +
         '<div><b>Summary:</b> ' + esc(d.contextInsight || "") + '</div>' +
         '<div><b>Cost:</b> ' + esc(d.estimatedPriceRange || "N/A") + ' (Used: ' + esc(d.usedPriceRange || "N/A") + ')</div>' +
         '<div><b>Reliability:</b> ' + esc(d.reliability || "N/A") + '</div>' +
         '<div><b>Stock:</b> ' + esc(d.stockStatus || "N/A") + '</div>' +
+        (d.confidenceReason ? '<div><b>Confidence Note:</b> ' + esc(d.confidenceReason) + '</div>' : '') +
         '</div>';
       const alt = d.cheaperSimilarModel, altEl = document.getElementById("outAlt");
       if (alt && alt.name) {
@@ -391,6 +456,9 @@ HTML_PAGE = """<!DOCTYPE html>
 SYSTEM_PROMPT = """Return ONLY valid JSON:
 {
   "productName": "Product name",
+  "confidenceLabel": "High Confidence | Medium Confidence | Low Confidence",
+  "confidenceScore": 85,
+  "confidenceReason": "Short reason for confidence level (e.g., clear label, blurry angle, text-only)",
   "contextInsight": "1 short sentence summary",
   "estimatedPriceRange": "New retail price range in requested currency",
   "usedPriceRange": "Secondhand price range in requested currency",
@@ -435,7 +503,7 @@ def analyze():
         curr = (data.get("currency") or "AUD").strip()
         if not imgs and not hint:
             return jsonify({"error": "Provide a photo or item name."}), 400
-        contents = [f"Price check in {curr}. Item/note: {hint or 'from photo'}. Include cost, reliability, stock status, cheaper alternative, 3 mainstream stores with stock, and risky cheaper option."]
+        contents = [f"Price check in {curr}. Item/note: {hint or 'from photo'}. Include confidenceLabel (High/Medium/Low Confidence), confidenceScore, confidenceReason, cost, reliability, stock status, cheaper alternative, 3 mainstream stores with stock, and risky cheaper option."]
         for b64 in imgs[:3]:
             img_bytes, mime = parse_data_url(b64)
             contents.append(types.Part.from_bytes(data=img_bytes, mime_type=mime))
