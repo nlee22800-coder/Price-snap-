@@ -5,213 +5,260 @@ HTML_PAGE = """<!doctype html>
   <title>PriceSnap</title>
   <style>
     :root {
-      --bg: #090d14;
-      --card: #111827;
-      --surface: #182235;
-      --border: #26334a;
-      --text: #f8fafc;
-      --muted: #93a4be;
-      --accent: #10b981;
-      --accent-2: #06b6d4;
-      --ink: #04150f;
+      --bg: #071326;
+      --card: #0b1c36;
+      --surface: #07152b;
+      --border: #1e3a5f;
+      --dash: #3b82f6;
+      --text: #e2f1ff;
+      --muted: #8ab4f8;
+      --cta: #7dd3fc;
+      --cta-ink: #06182c;
     }
     body[data-theme="light"] {
-      --bg: #f3f6fb;
+      --bg: #eaf2fb;
       --card: #ffffff;
-      --surface: #eef2f8;
-      --border: #d4dce8;
+      --surface: #f4f8fd;
+      --border: #bfd3ea;
+      --dash: #2563eb;
       --text: #0f172a;
-      --muted: #5b697e;
-      --accent: #059669;
-      --accent-2: #0284c7;
-      --ink: #ffffff;
+      --muted: #475569;
+      --cta: #0284c7;
+      --cta-ink: #ffffff;
     }
-    body[data-theme="purple"] {
-      --bg: #080612;
-      --card: #120f24;
-      --surface: #1c1836;
-      --border: #312a5c;
+    body[data-theme="neon"] {
+      --bg: #090616;
+      --card: #140d2b;
+      --surface: #0d081d;
+      --border: #4c1d95;
+      --dash: #c084fc;
       --text: #f5f3ff;
-      --muted: #a69fd1;
-      --accent: #a855f7;
-      --accent-2: #ec4899;
-      --ink: #ffffff;
+      --muted: #c4b5fd;
+      --cta: #e879f9;
+      --cta-ink: #190524;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
-      background:
-        radial-gradient(650px 320px at 50% -70px, rgba(16, 185, 129, 0.14), transparent 70%),
-        var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      background: radial-gradient(900px 420px at 50% -80px, #123261 0%, var(--bg) 70%);
       color: var(--text);
-      padding: 28px 16px 64px;
+      padding: 20px 14px 56px;
     }
-    .wrap { max-width: 720px; margin: 0 auto; }
-    .header {
+    .wrap { max-width: 820px; margin: 0 auto; }
+    .subtitle {
+      text-align: center;
+      color: var(--muted);
+      font-size: 16px;
+      margin: 0 0 16px;
+    }
+    .topbar {
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      margin-bottom: 16px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
     }
-    .brand { display: flex; align-items: center; gap: 11px; }
-    .logo {
-      width: 38px; height: 38px; border-radius: 12px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: var(--ink); display: grid; place-items: center;
-      font-weight: 900; font-size: 19px;
+    .topbar-right { display: flex; gap: 8px; }
+    .box {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.35);
     }
-    .brand h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
-    .badge {
-      font-size: 12px; font-weight: 700; color: var(--accent);
-      background: rgba(16, 185, 129, 0.12);
-      border: 1px solid rgba(16, 185, 129, 0.28);
-      padding: 5px 10px; border-radius: 999px;
+    .dropzone {
+      border: 2px dashed var(--dash);
+      border-radius: 14px;
+      background: rgba(7, 21, 43, 0.55);
+      padding: 36px 18px;
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 14px;
+      transition: border-color 0.15s ease, background 0.15s ease;
     }
-    .tabs {
-      display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px;
-      background: var(--card); border: 1px solid var(--border);
-      padding: 5px; border-radius: 14px; margin-bottom: 16px;
+    .dropzone.drag { border-color: var(--cta); background: rgba(56, 189, 248, 0.12); }
+    .drop-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+    .drop-sub { font-size: 14px; color: var(--muted); }
+    input[type="text"], select, button {
+      font-family: inherit;
+      font-size: 15px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 12px 14px;
+      outline: none;
     }
-    .tabs button {
-      background: transparent; border: none; color: var(--muted);
-      font-size: 13px; font-weight: 700; padding: 9px 6px;
-      border-radius: 10px; cursor: pointer;
+    .item-input { width: 100%; margin-bottom: 12px; }
+    .row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
     }
-    .tabs button.active { background: var(--surface); color: var(--text); }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 20px; padding: 20px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+    button { cursor: pointer; font-weight: 700; }
+    button:hover { filter: brightness(1.08); }
+    .preview-wrap {
+      display: none;
+      position: relative;
+      width: 78px;
+      height: 78px;
+      margin-bottom: 12px;
     }
-    .chips { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
-    .chip {
-      font-size: 12.5px; font-weight: 600; padding: 7px 12px;
-      border-radius: 999px; background: var(--surface);
-      border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+    .preview-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
     }
-    .chip.active {
-      color: var(--ink); border-color: transparent;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    .preview-x {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border-radius: 999px;
+      background: #0f172a;
+      color: #fff;
+      border: 1.5px solid #60a5fa;
+      font-size: 13px;
+      line-height: 1;
     }
-    .row {
-      display: grid; grid-template-columns: 1fr 96px auto;
-      gap: 8px; margin-bottom: 12px;
-    }
-    /* Original side-by-side input + file box */
-    .orig-box {
-      display: grid; grid-template-columns: 1.35fr 1fr;
-      gap: 8px; margin-bottom: 12px;
-    }
-    input, select, button {
-      font-family: inherit; font-size: 14px; border-radius: 12px;
-      border: 1px solid var(--border); background: var(--surface);
-      color: var(--text); padding: 11px 13px; outline: none;
-    }
-    input:focus, select:focus { border-color: var(--accent); }
-    input[type="file"] { padding: 8px 10px; width: 100%; }
     .cta {
-      width: 100%; padding: 13px; font-size: 15px; font-weight: 800;
-      border: none; border-radius: 14px; cursor: pointer; color: var(--ink);
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      width: 100%;
+      padding: 15px;
+      font-size: 18px;
+      font-weight: 800;
+      border: none;
+      border-radius: 14px;
+      background: var(--cta);
+      color: var(--cta-ink);
     }
-    .cta:hover { filter: brightness(1.06); }
-    .ghost {
-      background: var(--surface); color: var(--text);
-      border: 1px solid var(--border); padding: 9px 12px;
-      border-radius: 11px; font-weight: 700; font-size: 13px; cursor: pointer;
+    .status { margin-top: 12px; font-size: 14px; color: var(--muted); }
+    .card {
+      margin-top: 14px;
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
     }
-    .meta-row {
-      display: flex; justify-content: space-between; align-items: center;
-      gap: 8px; margin-top: 12px; font-size: 12.5px; color: var(--muted);
-    }
-    .result-card {
-      margin-top: 14px; background: var(--card);
-      border: 1px solid var(--border); border-radius: 18px; padding: 18px;
-    }
-    .store-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+    .store-list { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
     .store-item {
-      display: flex; justify-content: space-between; align-items: center;
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 12px; padding: 11px 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px;
     }
-    a { color: var(--accent-2); text-decoration: none; font-weight: 700; }
+    a { color: var(--cta); text-decoration: none; font-weight: 700; }
     a:hover { text-decoration: underline; }
-    .muted { color: var(--muted); font-size: 13px; }
-    @media (max-width: 560px) {
-      .row, .orig-box { grid-template-columns: 1fr; }
-      .tabs button { font-size: 12px; padding: 8px 4px; }
+    .meta-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    @media (max-width: 600px) {
+      .row-3 { grid-template-columns: 1fr; }
+      .drop-title { font-size: 17px; }
     }
   </style>
 </head>
 <body data-theme="dark">
   <div class="wrap">
-    <div class="header">
-      <div class="brand">
-        <div class="logo">P</div>
-        <h1>PriceSnap</h1>
-      </div>
-      <span class="badge">$0 Smart Check</span>
-    </div>
+    <p class="subtitle">Snap or type any item worldwide to check cost, reliability, stock, and stores.</p>
 
-    <div class="tabs">
-      <button id="btn-scan" class="active" onclick="showTab('scan')">Scan</button>
-      <button id="btn-history" onclick="showTab('history')">History</button>
-      <button id="btn-saved" onclick="showTab('saved')">Saved</button>
-      <button id="btn-compare" onclick="showTab('compare')">Compare</button>
-      <button id="btn-customize" onclick="showTab('customize')">Customize</button>
-    </div>
-
-    <div id="tab-scan" class="card">
-      <div class="chips" id="catChips">
-        <button class="chip active" onclick="setCat('general', this)">General</button>
-        <button class="chip" onclick="setCat('gunpla', this)">Gunpla &amp; Kits</button>
-        <button class="chip" onclick="setCat('electronics', this)">DIY Electronics</button>
-        <button class="chip" onclick="setCat('tech', this)">Tech &amp; Phones</button>
-      </div>
-      <input type="hidden" id="category" value="general">
-
-      <div class="row">
-        <input id="customNiche" placeholder="Optional niche (e.g. RG, ESP32)">
-        <select id="currency"><option>AUD</option><option>USD</option></select>
-        <button class="ghost" onclick="requestGPS()">Use My Location</button>
-      </div>
-
-      <div class="orig-box">
-        <input id="query" placeholder="Item name or snap photo...">
-        <input id="photo" type="file" accept="image/*" capture="environment">
-      </div>
-
-      <button class="cta" onclick="smartSnap()">Snap &amp; Check</button>
-
-      <div class="meta-row">
-        <span id="locStatus">Pemulwuy NSW (default)</span>
-        <label style="cursor:pointer"><input type="checkbox" id="enableSearch"> Live Web Check</label>
-      </div>
-
-      <div id="result"></div>
-    </div>
-
-    <div id="tab-history" style="display:none"><div class="card muted" id="historyList">No scans yet.</div></div>
-    <div id="tab-saved" style="display:none"><div class="card muted" id="savedList">No saved items yet.</div></div>
-    <div id="tab-compare" style="display:none"><div class="card muted">Pin 2 items from History/Saved to compare.</div></div>
-    <div id="tab-customize" style="display:none">
-      <div class="card">
-        <div style="font-weight:700;margin-bottom:10px">Theme</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="ghost" onclick="setTheme('dark')">Midnight</button>
-          <button class="ghost" onclick="setTheme('light')">Light</button>
-          <button class="ghost" onclick="setTheme('purple')">Neon</button>
-        </div>
+    <div class="topbar">
+      <select id="currency" aria-label="Currency">
+        <option value="AUD">Auto Currency</option>
+        <option value="AUD">AUD</option>
+        <option value="USD">USD</option>
+      </select>
+      <div class="topbar-right">
+        <button onclick="openView('customize')">Customize</button>
+        <button id="histBtn" onclick="openView('history')">History (0)</button>
       </div>
     </div>
+
+    <div id="view-scan" class="box">
+      <div id="dropzone" class="dropzone" onclick="pickUpload()">
+        <div class="drop-title">Drag &amp; Drop Any Photo Here</div>
+        <div class="drop-sub">Or tap to upload a photo–or type an item name below.</div>
+      </div>
+      <input id="photoUpload" type="file" accept="image/*" style="display:none" onchange="handleFile(this.files[0])">
+      <input id="photoCamera" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleFile(this.files[0])">
+
+      <input id="query" class="item-input" type="text" placeholder="Item name or note (e.g., iPhone 16e, size, condition)...">
+
+      <div class="row-3">
+        <button type="button" onclick="pickCamera()">Camera</button>
+        <button type="button" onclick="pickUpload()">Upload</button>
+        <button type="button" onclick="clearAll()">Clear</button>
+      </div>
+
+      <div id="status" class="status"></div>
+
+      <div id="previewWrap" class="preview-wrap">
+        <img id="previewImg" alt="Selected item">
+        <button type="button" class="preview-x" onclick="clearPhoto()" title="Remove photo">×</button>
+      </div>
+
+      <button type="button" class="cta" onclick="snapAndCheck()">Snap &amp; Check</button>
+
+      <div class="meta-bar">
+        <span id="locText">Pemulwuy NSW (default)</span>
+        <span>
+          <select id="category" style="padding:6px 10px;font-size:13px">
+            <option value="general">General</option>
+            <option value="gunpla">Gunpla</option>
+            <option value="electronics">Electronics</option>
+            <option value="tech">Tech</option>
+          </select>
+          <button type="button" style="padding:6px 10px;font-size:13px" onclick="requestGPS()">GPS</button>
+        </span>
+      </div>
+    </div>
+
+    <div id="view-history" class="box" style="display:none">
+      <div class="topbar"><strong>History</strong><button onclick="openView('scan')">Back to Scan</button></div>
+      <div id="historyList" class="status">No scans yet.</div>
+    </div>
+
+    <div id="view-customize" class="box" style="display:none">
+      <div class="topbar"><strong>Customize</strong><button onclick="openView('scan')">Back to Scan</button></div>
+      <div class="row-3">
+        <button onclick="setTheme('dark')">Deep Ocean</button>
+        <button onclick="setTheme('light')">Light</button>
+        <button onclick="setTheme('neon')">Neon</button>
+      </div>
+      <input id="customNiche" class="item-input" type="text" placeholder="Optional niche tag (e.g., RG, ESP32)">
+      <label class="status"><input type="checkbox" id="enableSearch"> Enable Live Web Check on AI backup</label>
+    </div>
+
+    <div id="result"></div>
   </div>
 
   <script>
     let coords = { lat: -33.808, lng: 150.916 };
+    let currentFile = null;
     let historyItems = JSON.parse(localStorage.getItem('ps_hist') || '[]');
-    let savedItems = JSON.parse(localStorage.getItem('ps_saved') || '[]');
+
+    function updateHistCount() {
+      document.getElementById('histBtn').textContent = `History (${historyItems.length})`;
+    }
+    updateHistCount();
 
     function setTheme(t) {
       document.body.setAttribute('data-theme', t);
@@ -219,28 +266,55 @@ HTML_PAGE = """<!doctype html>
     }
     setTheme(localStorage.getItem('ps_theme') || 'dark');
 
-    function setCat(val, el) {
-      document.getElementById('category').value = val;
-      document.querySelectorAll('#catChips .chip').forEach(c => c.classList.remove('active'));
-      el.classList.add('active');
+    function openView(v) {
+      document.getElementById('view-scan').style.display = v === 'scan' ? 'block' : 'none';
+      document.getElementById('view-history').style.display = v === 'history' ? 'block' : 'none';
+      document.getElementById('view-customize').style.display = v === 'customize' ? 'block' : 'none';
+      if (v === 'history') renderHistory();
     }
 
-    function showTab(name) {
-      for (const t of ['scan', 'history', 'saved', 'compare', 'customize']) {
-        document.getElementById('tab-' + t).style.display = (t === name) ? 'block' : 'none';
-        document.getElementById('btn-' + t).classList.toggle('active', t === name);
-      }
-      renderLists();
+    function pickUpload() { document.getElementById('photoUpload').click(); }
+    function pickCamera() { document.getElementById('photoCamera').click(); }
+
+    function handleFile(file) {
+      if (!file) return;
+      currentFile = file;
+      const url = URL.createObjectURL(file);
+      document.getElementById('previewImg').src = url;
+      document.getElementById('previewWrap').style.display = 'block';
+      document.getElementById('status').textContent = '';
     }
+
+    function clearPhoto() {
+      currentFile = null;
+      document.getElementById('photoUpload').value = '';
+      document.getElementById('photoCamera').value = '';
+      document.getElementById('previewWrap').style.display = 'none';
+    }
+
+    function clearAll() {
+      clearPhoto();
+      document.getElementById('query').value = '';
+      document.getElementById('status').textContent = '';
+      document.getElementById('result').innerHTML = '';
+    }
+
+    const dz = document.getElementById('dropzone');
+    ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag'); }));
+    ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag'); }));
+    dz.addEventListener('drop', e => {
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) handleFile(f);
+    });
 
     function requestGPS() {
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(
         p => {
           coords = { lat: p.coords.latitude, lng: p.coords.longitude };
-          document.getElementById('locStatus').textContent = `Locked: ${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)}`;
+          document.getElementById('locText').textContent = `GPS: ${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)}`;
         },
-        () => { document.getElementById('locStatus').textContent = 'GPS blocked — Pemulwuy NSW'; }
+        () => { document.getElementById('locText').textContent = 'GPS blocked — Pemulwuy NSW'; }
       );
     }
 
@@ -254,92 +328,78 @@ HTML_PAGE = """<!doctype html>
       return canvas.toDataURL('image/jpeg', quality);
     }
 
-    function basePayload(imgB64 = '') {
-      return {
+    async function snapAndCheck(forceAI = false) {
+      const text = document.getElementById('query').value.trim();
+      if (!text && !currentFile) {
+        document.getElementById('status').textContent = 'Drop a photo or type an item name first.';
+        return;
+      }
+
+      const payload = {
         category: document.getElementById('category').value,
-        custom_niche: document.getElementById('customNiche').value,
+        custom_niche: document.getElementById('customNiche').value.trim(),
         currency: document.getElementById('currency').value,
-        query: document.getElementById('query').value.trim(),
-        image_base64: imgB64,
+        query: text,
         enable_search: document.getElementById('enableSearch').checked,
         lat: coords.lat,
         lng: coords.lng
       };
-    }
 
-    async function smartSnap(forceAI = false) {
-      const text = document.getElementById('query').value.trim();
-      const file = document.getElementById('photo').files[0];
-      if (!text && !file) {
-        document.getElementById('result').innerHTML = '<div class="result-card muted">Type an item or pick a photo first.</div>';
-        return;
-      }
-
-      const useAI = forceAI || (!text && !!file);
+      const useAI = forceAI || (!text && !!currentFile);
       if (useAI) {
-        const imgB64 = file ? await shrinkImage(file) : '';
-        document.getElementById('result').innerHTML = '<div class="result-card muted">Running AI backup...</div>';
+        payload.image_base64 = currentFile ? await shrinkImage(currentFile) : '';
+        document.getElementById('status').textContent = 'Running AI backup...';
         const r = await fetch('/api/analyze', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify(basePayload(imgB64))
+          body: JSON.stringify(payload)
         });
         const data = await r.json();
-        saveAndRender(data, false);
+        finishResult(data, false);
       } else {
-        document.getElementById('result').innerHTML = '<div class="result-card muted">Checking closest stores ($0)...</div>';
+        document.getElementById('status').textContent = 'Fast check ($0)...';
         const r = await fetch('/api/lookup', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify(basePayload(''))
+          body: JSON.stringify(payload)
         });
         const data = await r.json();
-        saveAndRender(data, true);
+        finishResult(data, true);
       }
     }
 
-    function saveAndRender(data, showAiButton) {
+    function finishResult(data, offerAI) {
+      document.getElementById('status').textContent = '';
       if (data.error) {
-        document.getElementById('result').innerHTML = `<div class="result-card muted">${data.error}</div>`;
+        document.getElementById('result').innerHTML = `<div class="card status">${data.error}</div>`;
         return;
       }
       historyItems.unshift(data);
       historyItems = historyItems.slice(0, 30);
       localStorage.setItem('ps_hist', JSON.stringify(historyItems));
+      updateHistCount();
+
       const stores = (data.nearby_stores || []).map(s => {
         const dist = s.distance_km !== null && s.distance_km !== undefined ? `~${s.distance_km} km` : 'Online';
-        const mapLink = s.maps_url ? ` · <a href="${s.maps_url}" target="_blank">Map</a>` : '';
-        return `<li class="store-item"><a href="${s.url}" target="_blank">${s.store}</a><span class="muted">${dist}${mapLink}</span></li>`;
+        const map = s.maps_url ? ` · <a href="${s.maps_url}" target="_blank">Map</a>` : '';
+        return `<li class="store-item"><a href="${s.url}" target="_blank">${s.store}</a><span class="status">${dist}${map}</span></li>`;
       }).join('');
       const price = (data.estimated_low || data.estimated_high)
         ? `${data.estimated_low || '?'} – ${data.estimated_high || '?'}`
         : 'Direct store check';
+
       document.getElementById('result').innerHTML = `
-        <div class="result-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-            <strong>${data.item_name || 'Item'}</strong>
-            <span class="badge">${data.confidence || ''}${data.cached ? ' · cached' : ''}</span>
-          </div>
-          <div style="margin:8px 0">Est. Price: <b>${price}</b></div>
-          <div class="muted">${data.notes || ''}</div>
+        <div class="card">
+          <strong>${data.item_name || 'Item'}</strong> <span class="status">(${data.confidence || ''}${data.cached ? ' · cached' : ''})</span>
+          <div style="margin:6px 0">Est. Price: <b>${price}</b></div>
+          <div class="status">${data.notes || ''}</div>
           <ul class="store-list">${stores}</ul>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="ghost" onclick="saveLast()">Save Item</button>
-            ${showAiButton ? '<button class="ghost" onclick="smartSnap(true)">Run AI Estimate</button>' : ''}
-          </div>
+          ${offerAI ? '<button type="button" onclick="snapAndCheck(true)">Run AI Estimate</button>' : ''}
         </div>`;
     }
 
-    function saveLast() {
-      if (!historyItems[0]) return;
-      savedItems.unshift(historyItems[0]);
-      localStorage.setItem('ps_saved', JSON.stringify(savedItems.slice(0, 50)));
-      renderLists();
-    }
-
-    function renderLists() {
+    function renderHistory() {
       document.getElementById('historyList').innerHTML = historyItems.length
-        ? historyItems.map(x => `<div style="margin:6px 0">• ${x.item_name}</div>`).join('') : 'No scans yet.';
-      document.getElementById('savedList').innerHTML = savedItems.length
-        ? savedItems.map(x => `<div style="margin:6px 0">• ${x.item_name}</div>`).join('') : 'No saved items yet.';
+        ? historyItems.map(x => `<div style="margin:6px 0">• ${x.item_name || 'Item'}</div>`).join('')
+        : 'No scans yet.';
     }
   </script>
 </body>
