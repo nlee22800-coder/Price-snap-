@@ -1,3 +1,196 @@
+import base64
+from functools import lru_cache
+import hashlib
+import json
+import math
+import os
+import time
+from urllib.parse import quote_plus
+from flask import Flask, jsonify, render_template_string, request
+from google import genai
+from google.genai import types
+
+app = Flask(__name__)
+
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+CACHE_TTL_SECONDS = int(os.environ.get("PRICESNAP_CACHE_TTL", "21600"))
+_CACHE: dict[str, tuple[float, dict]] = {}
+
+DEFAULT_LOC = {"lat": -33.808, "lng": 150.916, "label": "Pemulwuy NSW (default)"}
+
+STORE_HUBS = {
+    "general": [
+        ("JB Hi-Fi Parramatta", -33.813, 151.003, "https://www.jbhifi.com.au/search?query={q}"),
+        ("Officeworks Lidcombe", -33.864, 151.044, "https://www.officeworks.com.au/shop/officedoods/search?q={q}"),
+        ("Amazon AU (Online)", None, None, "https://www.amazon.com.au/s?k={q}"),
+    ],
+    "gunpla": [
+        ("Hobbyco Sydney CBD", -33.873, 151.207, "https://www.hobbyco.com.au/search?q={q}"),
+        ("Frontline Hobbies (Online/AU)", None, None, "https://www.frontlinehobbies.com.au/catalogsearch/result/?q={q}"),
+        ("Mecha Express (Online/AU)", None, None, "https://mechaexpress.com/search?q={q}"),
+    ],
+    "electronics": [
+        ("Jaycar Parramatta", -33.812, 150.998, "https://www.jaycar.com.au/search?q={q}"),
+        ("Altronics (Online/AU)", None, None, "https://www.altronics.com.au/search/?q={q}"),
+        ("Core Electronics (Online/AU)", None, None, "https://core-electronics.com.au/catalogsearch/result/?q={q}"),
+    ],
+    "tech": [
+        ("JB Hi-Fi Parramatta", -33.813, 151.003, "https://www.jbhifi.com.au/search?query={q}"),
+        ("Kmart / Big W Search", -33.815, 151.002, "https://www.google.com/search?tbm=shop&q={q}"),
+        ("eBay AU (Online)", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
+    ],
+}
+
+
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return round(2 * r * math.asin(math.sqrt(a)), 1)
+
+
+def build_nearby_stores(query: str, category: str, custom_niche: str, lat: float, lng: float) -> list[dict]:
+    term = f"{query} {custom_niche}".strip() if custom_niche else query
+    q = quote_plus(term)
+    hubs = STORE_HUBS.get(category, STORE_HUBS["general"])
+    rows = []
+    for name, slat, slng, tpl in hubs:
+        if slat is not None and slng is not None:
+            dist = haversine_km(lat, lng, slat, slng)
+            maps_url = f"https://www.google.com/maps/search/?api=1&query={quote_plus(name)}"
+        else:
+            dist = None
+            maps_url = None
+        rows.append({
+            "store": name,
+            "distance_km": dist,
+            "url": tpl.format(q=q),
+            "maps_url": maps_url,
+        })
+    rows.sort(key=lambda x: (x["distance_km"] is None, x["distance_km"] or 999999))
+    return rows
+
+
+@lru_cache(maxsize=1)
+def get_client() -> genai.Client:
+    api_key = os.environ.get("GEMINI_API_KEY")
+    return genai.Client(api_key=api_key) if api_key else genai.Client()
+
+
+@app.post("/api/lookup")
+def lookup():
+    data = request.get_json(silent=True) or {}
+    category = (data.get("category") or "general").strip().lower()
+    custom_niche = (data.get("custom_niche") or "").strip()[:60]
+    text_query = (data.get("query") or "").strip()[:160]
+    currency = (data.get("currency") or "AUD").strip().upper()
+    lat = float(data.get("lat") if data.get("lat") is not None else DEFAULT_LOC["lat"])
+    lng = float(data.get("lng") if data.get("lng") is not None else DEFAULT_LOC["lng"])
+
+    if not text_query:
+        return jsonify({"error": "Type an item name or drop a photo first."}), 400
+
+    cache_key = hashlib.sha256(
+        f"core|{category}|{custom_niche.lower()}|{text_query.lower()}|{currency}".encode()
+    ).hexdigest()
+    cached = _CACHE.get(cache_key)
+    stores = build_nearby_stores(text_query, category, custom_niche, lat, lng)
+
+    return jsonify({
+        "mode": "core",
+        "cached": bool(cached and (time.time() - cached[0]) < CACHE_TTL_SECONDS),
+        "category": category,
+        "custom_niche": custom_niche,
+        "item_name": (cached[1].get("item_name") if cached else text_query),
+        "confidence": "Direct Links",
+        "estimated_low": cached[1].get("estimated_low") if cached else None,
+        "estimated_high": cached[1].get("estimated_high") if cached else None,
+        "notes": "Instant store & distance check ($0, no AI quota used).",
+        "nearby_stores": stores,
+    })
+
+
+@app.post("/api/analyze")
+def analyze():
+    data = request.get_json(silent=True) or {}
+    category = (data.get("category") or "general").strip().lower()
+    custom_niche = (data.get("custom_niche") or "").strip()[:60]
+    text_query = (data.get("query") or "").strip()[:160]
+    image_b64 = (data.get("image_base64") or "").strip()
+    currency = (data.get("currency") or "AUD").strip().upper()
+    enable_search = bool(data.get("enable_search", False))
+    lat = float(data.get("lat") if data.get("lat") is not None else DEFAULT_LOC["lat"])
+    lng = float(data.get("lng") if data.get("lng") is not None else DEFAULT_LOC["lng"])
+
+    if not text_query and not image_b64:
+        return jsonify({"error": "Snap a photo or type an item first."}), 400
+
+    img_hash = hashlib.sha256(image_b64.encode("utf-8")).hexdigest()[:16] if image_b64 else "noimg"
+    cache_key = hashlib.sha256(
+        f"{category}|{custom_niche.lower()}|{text_query.lower()}|{currency}|{img_hash}".encode()
+    ).hexdigest()
+
+    cached = _CACHE.get(cache_key)
+    if cached and (time.time() - cached[0]) < CACHE_TTL_SECONDS:
+        payload = dict(cached[1])
+        payload["cached"] = True
+        payload["nearby_stores"] = build_nearby_stores(
+            payload.get("item_name") or text_query or category, category, custom_niche, lat, lng
+        )
+        return jsonify(payload)
+
+    fallback_q = text_query or f"{category} item"
+    nearby = build_nearby_stores(fallback_q, category, custom_niche, lat, lng)
+
+    prompt = (
+        f"PriceSnap fast check. Category: {category}. Niche: {custom_niche or 'none'}. "
+        f"Currency: {currency}. Item: {text_query or '(photo attached)'}. "
+        "Return strict JSON: item_name, confidence, estimated_low, estimated_high, notes."
+    )
+    contents: list = [prompt]
+    if image_b64:
+        clean = image_b64.split(",", 1)[-1]
+        contents.append(types.Part.from_bytes(data=base64.b64decode(clean), mime_type="image/jpeg"))
+
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        tools=[types.Tool(google_search=types.GoogleSearch())] if enable_search else None,
+        max_output_tokens=320,
+    )
+
+    try:
+        resp = get_client().models.generate_content(model=GEMINI_MODEL, contents=contents, config=config)
+        parsed = json.loads(resp.text or "{}")
+    except Exception as exc:
+        msg = str(exc)
+        is_quota = "429" in msg or "RESOURCE_EXHAUSTED" in msg
+        return jsonify({
+            "quota_limited": is_quota,
+            "cached": False,
+            "item_name": text_query or "Photo scan (quota paused)",
+            "confidence": "Fallback",
+            "notes": "Quota hit — use the closest store links below right now.",
+            "nearby_stores": nearby,
+        }), 200 if is_quota else 502
+
+    result = {
+        "quota_limited": False,
+        "cached": False,
+        "category": category,
+        "custom_niche": custom_niche,
+        "item_name": parsed.get("item_name") or fallback_q,
+        "confidence": parsed.get("confidence") or "Medium",
+        "estimated_low": parsed.get("estimated_low"),
+        "estimated_high": parsed.get("estimated_high"),
+        "notes": parsed.get("notes") or "",
+        "nearby_stores": nearby,
+    }
+    _CACHE[cache_key] = (time.time(), result)
+    return jsonify(result)
+
+
 HTML_PAGE = """<!doctype html>
 <html lang="en">
 <head>
@@ -5,46 +198,46 @@ HTML_PAGE = """<!doctype html>
   <title>PriceSnap</title>
   <style>
     :root {
-      --bg: #071326;
-      --card: #0b1c36;
-      --surface: #07152b;
-      --border: #1e3a5f;
-      --dash: #3b82f6;
-      --text: #e2f1ff;
-      --muted: #8ab4f8;
-      --cta: #7dd3fc;
-      --cta-ink: #06182c;
+      --bg: #141210;
+      --card: #1f1c18;
+      --surface: #171411;
+      --border: #3a342c;
+      --dash: #f59e0b;
+      --text: #faf6f0;
+      --muted: #b8aa98;
+      --cta: #f59e0b;
+      --cta-ink: #18120a;
     }
-    body[data-theme="light"] {
-      --bg: #eaf2fb;
+    body[data-theme="paper"] {
+      --bg: #f6f3ee;
       --card: #ffffff;
-      --surface: #f4f8fd;
-      --border: #bfd3ea;
-      --dash: #2563eb;
-      --text: #0f172a;
-      --muted: #475569;
-      --cta: #0284c7;
+      --surface: #f2eee7;
+      --border: #ddd4c7;
+      --dash: #d97706;
+      --text: #1c1917;
+      --muted: #6b6257;
+      --cta: #d97706;
       --cta-ink: #ffffff;
     }
-    body[data-theme="neon"] {
-      --bg: #090616;
-      --card: #140d2b;
-      --surface: #0d081d;
-      --border: #4c1d95;
-      --dash: #c084fc;
-      --text: #f5f3ff;
-      --muted: #c4b5fd;
-      --cta: #e879f9;
-      --cta-ink: #190524;
+    body[data-theme="mint"] {
+      --bg: #0c1715;
+      --card: #142421;
+      --surface: #0f1b19;
+      --border: #26453f;
+      --dash: #34d399;
+      --text: #ecfdf5;
+      --muted: #93c5b8;
+      --cta: #34d399;
+      --cta-ink: #062119;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-      background: radial-gradient(900px 420px at 50% -80px, #123261 0%, var(--bg) 70%);
+      background: var(--bg);
       color: var(--text);
-      padding: 20px 14px 56px;
+      padding: 22px 14px 56px;
     }
     .wrap { max-width: 820px; margin: 0 auto; }
     .subtitle {
@@ -64,29 +257,27 @@ HTML_PAGE = """<!doctype html>
     .topbar-right { display: flex; gap: 8px; }
     .box {
       background: var(--card);
-      border: 1.5px solid var(--border);
-      border-radius: 18px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
       padding: 18px;
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.35);
     }
     .dropzone {
       border: 2px dashed var(--dash);
-      border-radius: 14px;
-      background: rgba(7, 21, 43, 0.55);
+      border-radius: 16px;
+      background: var(--surface);
       padding: 36px 18px;
       text-align: center;
       cursor: pointer;
       margin-bottom: 14px;
-      transition: border-color 0.15s ease, background 0.15s ease;
     }
-    .dropzone.drag { border-color: var(--cta); background: rgba(56, 189, 248, 0.12); }
+    .dropzone.drag { background: rgba(245, 158, 11, 0.14); }
     .drop-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
     .drop-sub { font-size: 14px; color: var(--muted); }
     input[type="text"], select, button {
       font-family: inherit;
       font-size: 15px;
       border-radius: 12px;
-      border: 1.5px solid var(--border);
+      border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text);
       padding: 12px 14px;
@@ -100,7 +291,7 @@ HTML_PAGE = """<!doctype html>
       margin-bottom: 12px;
     }
     button { cursor: pointer; font-weight: 700; }
-    button:hover { filter: brightness(1.08); }
+    button:hover { filter: brightness(1.06); }
     .preview-wrap {
       display: none;
       position: relative;
@@ -113,7 +304,7 @@ HTML_PAGE = """<!doctype html>
       height: 100%;
       object-fit: cover;
       border-radius: 12px;
-      border: 1.5px solid var(--border);
+      border: 1px solid var(--border);
     }
     .preview-x {
       position: absolute;
@@ -123,11 +314,10 @@ HTML_PAGE = """<!doctype html>
       height: 24px;
       padding: 0;
       border-radius: 999px;
-      background: #0f172a;
-      color: #fff;
-      border: 1.5px solid #60a5fa;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--dash);
       font-size: 13px;
-      line-height: 1;
     }
     .cta {
       width: 100%;
@@ -143,7 +333,7 @@ HTML_PAGE = """<!doctype html>
     .card {
       margin-top: 14px;
       background: var(--card);
-      border: 1.5px solid var(--border);
+      border: 1px solid var(--border);
       border-radius: 16px;
       padding: 16px;
     }
@@ -158,7 +348,7 @@ HTML_PAGE = """<!doctype html>
       border-radius: 11px;
       padding: 10px 12px;
     }
-    a { color: var(--cta); text-decoration: none; font-weight: 700; }
+    a { color: var(--dash); text-decoration: none; font-weight: 700; }
     a:hover { text-decoration: underline; }
     .meta-bar {
       display: flex;
@@ -239,9 +429,9 @@ HTML_PAGE = """<!doctype html>
     <div id="view-customize" class="box" style="display:none">
       <div class="topbar"><strong>Customize</strong><button onclick="openView('scan')">Back to Scan</button></div>
       <div class="row-3">
-        <button onclick="setTheme('dark')">Deep Ocean</button>
-        <button onclick="setTheme('light')">Light</button>
-        <button onclick="setTheme('neon')">Neon</button>
+        <button onclick="setTheme('dark')">Warm Espresso</button>
+        <button onclick="setTheme('paper')">Paper Light</button>
+        <button onclick="setTheme('mint')">Forest Mint</button>
       </div>
       <input id="customNiche" class="item-input" type="text" placeholder="Optional niche tag (e.g., RG, ESP32)">
       <label class="status"><input type="checkbox" id="enableSearch"> Enable Live Web Check on AI backup</label>
@@ -405,3 +595,12 @@ HTML_PAGE = """<!doctype html>
 </body>
 </html>
 """
+
+
+@app.get("/")
+def index():
+    return render_template_string(HTML_PAGE)
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5050")))
