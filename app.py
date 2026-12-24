@@ -443,6 +443,7 @@ HTML_PAGE = """<!doctype html>
   <script>
     let coords = { lat: -33.808, lng: 150.916 };
     let currentFile = null;
+    let photoSource = 'upload';
     let historyItems = JSON.parse(localStorage.getItem('ps_hist') || '[]');
 
     function updateHistCount() {
@@ -463,8 +464,19 @@ HTML_PAGE = """<!doctype html>
       if (v === 'history') renderHistory();
     }
 
-    function pickUpload() { document.getElementById('photoUpload').click(); }
-    function pickCamera() { document.getElementById('photoCamera').click(); }
+    function pickUpload() {
+      photoSource = 'upload';
+      const el = document.getElementById('photoUpload');
+      el.value = '';
+      el.click();
+    }
+
+    function pickCamera() {
+      photoSource = 'camera';
+      const el = document.getElementById('photoCamera');
+      el.value = '';
+      el.click();
+    }
 
     function handleFile(file) {
       if (!file) return;
@@ -472,7 +484,8 @@ HTML_PAGE = """<!doctype html>
       const url = URL.createObjectURL(file);
       document.getElementById('previewImg').src = url;
       document.getElementById('previewWrap').style.display = 'block';
-      document.getElementById('status').textContent = '';
+      document.getElementById('status').textContent =
+        photoSource === 'camera' ? `Camera captured: ${file.name}` : `Uploaded: ${file.name}`;
     }
 
     function clearPhoto() {
@@ -493,6 +506,7 @@ HTML_PAGE = """<!doctype html>
     ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag'); }));
     ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag'); }));
     dz.addEventListener('drop', e => {
+      photoSource = 'upload';
       const f = e.dataTransfer.files && e.dataTransfer.files[0];
       if (f) handleFile(f);
     });
