@@ -36,7 +36,7 @@ STORE_HUBS = {
         ("Jaycar Parramatta", -33.812, 150.998, "https://www.jaycar.com.au/search?q={q}"),
         ("Core Electronics (AU)", None, None, "https://core-electronics.com.au/catalogsearch/result/?q={q}"),
         ("Altronics (AU)", None, None, "https://www.altronics.com.au/search/?q={q}"),
-        ("AliExpress / eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
+        ("eBay AU (Online)", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
     ],
     "tech": [
         ("JB Hi-Fi Parramatta", -33.813, 151.003, "https://www.jbhifi.com.au/search?query={q}"),
@@ -50,6 +50,14 @@ STORE_HUBS = {
         ("eBay AU (Online)", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
         ("Kmart AU Search", None, None, "https://www.kmart.com.au/search/?text={q}"),
     ],
+}
+
+ROUGH_BANDS = {
+    "pharmacy": (4.0, 14.0, "Typical AU chemist/grocery pricing; check pack size for best value."),
+    "gunpla": (28.0, 85.0, "Depends on grade (HG/RG/MG) and AU import stock."),
+    "electronics": (8.0, 35.0, "Single boards/modules vary widely; multi-packs lower unit cost."),
+    "tech": (45.0, 250.0, "Wide range by storage, generation, and refurb vs new."),
+    "general": (10.0, 50.0, "Rough ballpark only; tap AI Estimate if you want a deeper breakdown."),
 }
 
 PHARMACY_RE = re.compile(r"\b(balm|paw\s*paw|lip|cream|lotion|sunscreen|pharmacy|vitamin|shampoo|soap|skincare|ozanic|lucas)\b", re.I)
@@ -111,11 +119,11 @@ def build_cheaper_alt(item_name: str, hub_key: str, currency: str, parsed: dict 
     alt_price = parsed.get("cheaper_alternative_price")
     if not alt_name:
         defaults = {
-            "pharmacy": ("Generic / Store-brand equivalent", "usually 20–40% less"),
+            "pharmacy": ("Generic / Store-brand equivalent", "often 20–40% less"),
             "gunpla": ("HG / Entry Grade kit or sale bundle", "often $15–$35 less"),
-            "electronics": ("Bulk breakout / clone module pack", "often 30–60% less"),
-            "tech": ("Refurbished / previous-gen model", "often 15–35% less"),
-            "general": ("Store-brand / value pack option", "check sale listings"),
+            "electronics": ("Clone / breakout pack", "often 30–60% less"),
+            "tech": ("Refurbished / last-gen model", "often 15–35% less"),
+            "general": ("Value / multi-pack option", "compare sale listings"),
         }
         alt_name, fallback_price = defaults.get(hub_key, defaults["general"])
         if not alt_price:
@@ -153,6 +161,7 @@ def lookup():
     cached = _CACHE.get(cache_key)
     hub_key, stores = build_nearby_stores(text_query, category, custom_niche, lat, lng)
     item_name = (cached[1].get("item_name") if cached else text_query)
+    band_low, band_high, band_note = ROUGH_BANDS.get(hub_key, ROUGH_BANDS["general"])
 
     return jsonify({
         "mode": "core",
@@ -162,17 +171,17 @@ def lookup():
         "category": category,
         "custom_niche": custom_niche,
         "item_name": item_name,
-        "confidence": "Direct Links",
-        "estimated_low": cached[1].get("estimated_low") if cached else None,
-        "estimated_high": cached[1].get("estimated_high") if cached else None,
+        "confidence": "No-AI Rough Check",
+        "estimated_low": cached[1].get("estimated_low") if cached and cached[1].get("estimated_low") is not None else band_low,
+        "estimated_high": cached[1].get("estimated_high") if cached and cached[1].get("estimated_high") is not None else band_high,
         "summary_paragraph": (
             cached[1].get("summary_paragraph")
-            if cached
-            else f"Routed {item_name} to {hub_key} stores sorted by distance from your GPS/default location. Tap AI Estimate for a rough price range, reliability check, and cheaper swap."
+            if cached and cached[1].get("summary_paragraph")
+            else f"Non-AI check for {item_name}: routed to {hub_key} stores sorted by distance from your location. {band_note}"
         ),
-        "reliability": cached[1].get("reliability") if cached else "Check retailer reviews",
-        "stock_note": cached[1].get("stock_note") if cached else "Verify live shelf stock before heading out",
-        "buy_tip": cached[1].get("buy_tip") if cached else "Compare unit price/size across the top 2 stores",
+        "reliability": cached[1].get("reliability") if cached else "Check recent buyer reviews",
+        "stock_note": cached[1].get("stock_note") if cached else "Click a store link to verify live shelf stock",
+        "buy_tip": cached[1].get("buy_tip") if cached else "Compare unit size before buying",
         "cheaper_alternative": build_cheaper_alt(item_name, hub_key, currency, cached[1] if cached else None),
         "nearby_stores": stores,
     })
@@ -214,6 +223,7 @@ def analyze():
 
     fallback_q = text_query or f"{category} item"
     hub_key, nearby = build_nearby_stores(fallback_q, category, custom_niche, lat, lng)
+    band_low, band_high, _ = ROUGH_BANDS.get(hub_key, ROUGH_BANDS["general"])
 
     prompt = (
         f"PriceSnap check. Category: {category}. Hub: {hub_key}. Niche: {custom_niche or 'none'}. "
@@ -245,8 +255,10 @@ def analyze():
             "currency": currency,
             "hub": hub_key,
             "item_name": text_query or "Photo scan (quota paused)",
-            "confidence": "Fallback",
-            "summary_paragraph": "AI quota paused right now, so here are the matching stores for this item type plus a cheaper swap to check.",
+            "confidence": "Rough Fallback",
+            "estimated_low": band_low,
+            "estimated_high": band_high,
+            "summary_paragraph": "AI quota paused, so here is the non-AI rough range, matching stores, and a cheaper alternative.",
             "reliability": "Check recent buyer reviews",
             "stock_note": "Use the store links below to check availability",
             "buy_tip": "Compare unit size before buying",
@@ -263,7 +275,7 @@ def analyze():
         "category": category,
         "custom_niche": custom_niche,
         "item_name": item_name,
-        "confidence": parsed.get("confidence") or "Medium",
+        "confidence": parsed.get("confidence") or "AI Estimate",
         "estimated_low": parsed.get("estimated_low"),
         "estimated_high": parsed.get("estimated_high"),
         "summary_paragraph": parsed.get("summary_paragraph") or "",
@@ -297,9 +309,9 @@ HTML_PAGE = """<!doctype html>
       --muted: #8ea1c0;
       --radius: 20px;
       --pad: 18px;
-      --maxw: 470px;
+      --maxw: 640px;
     }
-    body[data-layout="laptop"] { --maxw: 940px; --pad: 22px; }
+    body[data-layout="laptop"] { --maxw: 980px; --pad: 22px; }
     body[data-theme="daylight"] {
       --bg: #edf2f8; --card: #ffffff; --surface: #f4f7fc;
       --border: #d5dfec; --text: #0f172a; --muted: #5a6980;
@@ -342,45 +354,46 @@ HTML_PAGE = """<!doctype html>
       border-radius: var(--radius); padding: var(--pad);
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
     }
-    .grid-main { display: grid; grid-template-columns: 1fr; gap: 14px; }
-    body[data-layout="laptop"] .grid-main { grid-template-columns: 1fr 1.05fr; align-items: start; }
+    .stack { display: grid; gap: 14px; }
+
+    /* Wide rectangle dropzone with embedded live camera */
     .stage {
-      position: relative; width: 100%; aspect-ratio: 1 / 1.06; min-height: 290px;
+      position: relative; width: 100%; min-height: 170px; height: 210px;
       border: 2px dashed color-mix(in srgb, var(--accent) 60%, var(--border));
       border-radius: calc(var(--radius) - 4px); background: var(--surface);
       overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      text-align: center; padding: 20px; margin-bottom: 12px; cursor: pointer;
+      text-align: center; padding: 18px; margin-bottom: 12px; cursor: pointer;
     }
-    body[data-layout="laptop"] .stage { aspect-ratio: 4 / 3.3; }
+    body[data-layout="laptop"] .stage { height: 250px; }
     .stage.drag { border-color: var(--accent); }
-    .stage.live { cursor: default; padding: 0; border-style: solid; border-color: var(--accent); }
+    .stage.live { cursor: default; padding: 0; height: 340px; border-style: solid; border-color: var(--accent); }
     .stage video, .stage img.stage-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
     .stage.live video { display: block; }
     .stage.has-photo img.stage-photo { display: block; }
-    .stage-overlay { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .stage-overlay { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; }
     .stage.live .stage-placeholder { display: none; }
     .stage.has-photo .stage-placeholder { background: rgba(7, 10, 16, 0.72); padding: 10px 14px; border-radius: 14px; backdrop-filter: blur(6px); }
     .cam-controls { display: none; position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 3; justify-content: center; gap: 8px; }
     .stage.live .cam-controls { display: flex; }
     .drop-title { font-size: 18px; font-weight: 800; }
     .drop-sub { font-size: 13px; color: var(--muted); }
+
     input[type="text"], input[type="color"], select, button {
       font-family: inherit; font-size: 14px; border-radius: calc(var(--radius) - 8px);
       border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 10px 13px; outline: none;
     }
     input[type="text"]:focus, select:focus { border-color: var(--accent); }
     .item-input { width: 100%; margin-bottom: 10px; }
-    .action-strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-    .action-strip button { flex: 0 0 auto; padding: 9px 14px; }
+    .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
     button { cursor: pointer; font-weight: 700; }
     button:hover { border-color: var(--accent); }
     .btn-cam { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
     .cta {
-      display: inline-flex; align-items: center; justify-content: center; padding: 11px 22px;
-      font-size: 15px; font-weight: 850; border: none; border-radius: 999px;
+      width: 100%; padding: 13px 18px; font-size: 16px; font-weight: 850; border: none;
+      border-radius: calc(var(--radius) - 6px);
       background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink);
     }
-    .submit-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .cam-controls .cta { width: auto; padding: 9px 18px; font-size: 14px; }
     .status { font-size: 13px; color: var(--muted); }
     .price-hero { font-size: 24px; font-weight: 850; margin: 6px 0; color: var(--accent); }
     .para { font-size: 14px; line-height: 1.55; margin: 8px 0 12px; color: var(--text); }
@@ -402,10 +415,9 @@ HTML_PAGE = """<!doctype html>
     .meta-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
     .custom-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 12px 0; }
     .custom-field { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 11px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
-    .row-3 { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .action-strip { display: flex; flex-wrap: wrap; gap: 8px; }
     @media (max-width: 640px) {
       .custom-grid, .chips-info { grid-template-columns: 1fr; }
-      body[data-layout="laptop"] .grid-main { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -431,13 +443,13 @@ HTML_PAGE = """<!doctype html>
       </div>
     </div>
 
-    <div id="view-scan" class="grid-main">
+    <div id="view-scan" class="stack">
       <div class="box">
         <div id="stage" class="stage" onclick="onStageClick()">
           <video id="camVideo" autoplay playsinline muted></video>
           <img id="stagePhoto" class="stage-photo" alt="Selected item">
           <div class="stage-overlay stage-placeholder">
-            <div class="drop-title" id="stageTitle">Drag &amp; Drop Photo</div>
+            <div class="drop-title" id="stageTitle">Drag &amp; Drop Any Photo</div>
             <div class="drop-sub" id="stageSub">Tap to upload or open Camera inside the box</div>
           </div>
           <div class="cam-controls" onclick="event.stopPropagation()">
@@ -451,22 +463,20 @@ HTML_PAGE = """<!doctype html>
         <input id="photoCamera" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleFile(this.files[0], 'camera')">
         <input id="query" class="item-input" type="text" placeholder="Item name (e.g., Ozanic Paw Paw Balm 25g, RG Nu Gundam)...">
 
-        <div class="action-strip">
+        <div class="row-3">
           <button type="button" class="btn-cam" onclick="openCamera()">Camera</button>
           <button type="button" onclick="pickUpload()">Upload</button>
           <button type="button" onclick="clearAll()">Clear</button>
         </div>
 
-        <div class="submit-row">
-          <button type="button" class="cta" onclick="snapAndCheck()">Snap &amp; Check</button>
-          <span id="status" class="status"></span>
-        </div>
+        <button type="button" class="cta" onclick="snapAndCheck()">Snap &amp; Check</button>
+        <div id="status" class="status" style="margin-top:8px"></div>
 
         <div class="meta-bar">
           <span id="locText">Pemulwuy NSW (default)</span>
           <span>
             <select id="category" style="padding:6px 10px;font-size:13px">
-              <option value="general">Auto Hub</option>
+              <option value="general">General</option>
               <option value="pharmacy">Pharmacy</option>
               <option value="gunpla">Gunpla</option>
               <option value="electronics">Electronics</option>
@@ -478,7 +488,7 @@ HTML_PAGE = """<!doctype html>
       </div>
 
       <div id="result" class="card">
-        <div class="status">Results, rough price, cheaper alternative &amp; matching stores appear here.</div>
+        <div class="status">Results &amp; closest AU stores appear here.</div>
       </div>
     </div>
 
@@ -493,17 +503,17 @@ HTML_PAGE = """<!doctype html>
         <button onclick="setTheme('obsidian')">Obsidian</button>
         <button onclick="setTheme('daylight')">Daylight</button>
         <button onclick="setTheme('amber')">Amber</button>
+      </div>
+      <div class="row-3">
         <button onclick="setTheme('mint')">Mint</button>
+        <button onclick="resetCustom()">Reset Defaults</button>
+        <button onclick="openView('scan')">Done</button>
       </div>
       <div class="custom-grid">
         <div class="custom-field"><span>Accent Color</span><input id="accentPicker" type="color" value="#38bdf8" onchange="setAccent(this.value)" style="padding:2px;width:48px;height:34px"></div>
         <div class="custom-field"><span>Corners</span><input id="radiusRange" type="range" min="10" max="28" value="20" oninput="setRadius(this.value)"></div>
         <label class="custom-field"><span>Compact Cards</span><input id="compactToggle" type="checkbox" onchange="setCompact(this.checked)"></label>
         <label class="custom-field"><span>Show Store Distances</span><input id="distToggle" type="checkbox" checked onchange="setShowDist(this.checked)"></label>
-      </div>
-      <div class="row-3">
-        <button onclick="resetCustom()">Reset Defaults</button>
-        <button onclick="openView('scan')">Done</button>
       </div>
       <input id="customNiche" class="item-input" type="text" placeholder="Optional niche tag (e.g., RG, ESP32)">
       <label class="status"><input type="checkbox" id="enableSearch"> Enable Live Web Check on AI backup</label>
@@ -569,7 +579,7 @@ HTML_PAGE = """<!doctype html>
           camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio: false });
           document.getElementById('camVideo').srcObject = camStream;
           stage.classList.remove('has-photo'); stage.classList.add('live');
-          document.getElementById('status').textContent = 'Live camera active';
+          document.getElementById('status').textContent = 'Live camera active inside box';
           return;
         } catch (_) {}
       }
@@ -607,10 +617,10 @@ HTML_PAGE = """<!doctype html>
       closeCamera(); currentFile = null; lastResult = null;
       document.getElementById('photoUpload').value = ''; document.getElementById('photoCamera').value = '';
       document.getElementById('query').value = ''; document.getElementById('stage').classList.remove('has-photo');
-      document.getElementById('stageTitle').textContent = 'Drag & Drop Photo';
+      document.getElementById('stageTitle').textContent = 'Drag & Drop Any Photo';
       document.getElementById('stageSub').textContent = 'Tap to upload or open Camera inside the box';
       document.getElementById('status').textContent = '';
-      document.getElementById('result').innerHTML = '<div class="status">Results, rough price, cheaper alternative &amp; matching stores appear here.</div>';
+      document.getElementById('result').innerHTML = '<div class="status">Results &amp; closest AU stores appear here.</div>';
     }
 
     const stage = document.getElementById('stage');
@@ -655,11 +665,11 @@ HTML_PAGE = """<!doctype html>
       const useAI = forceAI || (!text && !!currentFile);
       if (useAI) {
         payload.image_base64 = currentFile ? await shrinkImage(currentFile) : '';
-        document.getElementById('status').textContent = 'Running AI estimate...';
+        document.getElementById('status').textContent = 'Running optional AI estimate...';
         const r = await fetch('/api/analyze', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
         finishResult(await r.json(), false);
       } else {
-        document.getElementById('status').textContent = 'Fast check ($0)...';
+        document.getElementById('status').textContent = 'Non-AI rough check ($0)...';
         const r = await fetch('/api/lookup', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
         finishResult(await r.json(), true);
       }
@@ -675,7 +685,7 @@ HTML_PAGE = """<!doctype html>
       }
       if (!Number.isNaN(low)) return `~${curr} $${low}`;
       if (!Number.isNaN(high)) return `~${curr} $${high}`;
-      return 'Tap AI Estimate for rough price';
+      return 'Rough check';
     }
 
     function finishResult(data, offerAI, skipSave = false) {
@@ -708,8 +718,8 @@ HTML_PAGE = """<!doctype html>
           ${alt.url ? `<a href="${alt.url}" target="_blank">Compare</a>` : ''}
         </div>
         <ul class="store-list">${stores}</ul>
-        <div class="action-strip" style="margin-bottom:0">
-          ${offerAI ? '<button type="button" onclick="snapAndCheck(true)">Run AI Estimate</button>' : ''}
+        <div class="action-strip">
+          ${offerAI ? '<button type="button" onclick="snapAndCheck(true)">AI Estimate (Optional)</button>' : ''}
           <button type="button" onclick="saveCurrent()">Save Item</button>
         </div>`;
     }
