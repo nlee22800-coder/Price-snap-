@@ -198,91 +198,104 @@ HTML_PAGE = """<!doctype html>
   <title>PriceSnap</title>
   <style>
     :root {
-      --bg: #141210;
-      --card: #1f1c18;
-      --surface: #171411;
-      --border: #3a342c;
-      --dash: #f59e0b;
-      --text: #faf6f0;
-      --muted: #b8aa98;
-      --cta: #f59e0b;
-      --cta-ink: #18120a;
+      --bg: #0c0f16;
+      --card: #141925;
+      --surface: #1b2232;
+      --border: #2a344b;
+      --accent: #38bdf8;
+      --accent-ink: #061522;
+      --text: #f3f6fc;
+      --muted: #98a6c2;
+      --radius: 18px;
+      --pad: 20px;
     }
-    body[data-theme="paper"] {
-      --bg: #f6f3ee;
+    body[data-theme="daylight"] {
+      --bg: #eef2f7;
       --card: #ffffff;
-      --surface: #f2eee7;
-      --border: #ddd4c7;
-      --dash: #d97706;
-      --text: #1c1917;
-      --muted: #6b6257;
-      --cta: #d97706;
-      --cta-ink: #ffffff;
+      --surface: #f4f7fb;
+      --border: #d7dfeb;
+      --text: #0f172a;
+      --muted: #5b6980;
+    }
+    body[data-theme="amber"] {
+      --bg: #14100c;
+      --card: #1e1812;
+      --surface: #282018;
+      --border: #3f3326;
+      --text: #fbf6ef;
+      --muted: #c2b19b;
     }
     body[data-theme="mint"] {
-      --bg: #0c1715;
-      --card: #142421;
-      --surface: #0f1b19;
-      --border: #26453f;
-      --dash: #34d399;
-      --text: #ecfdf5;
-      --muted: #93c5b8;
-      --cta: #34d399;
-      --cta-ink: #062119;
+      --bg: #0b1614;
+      --card: #11221f;
+      --surface: #182e2a;
+      --border: #274842;
+      --text: #ecfdf8;
+      --muted: #98c7bc;
     }
+    body.compact { --pad: 13px; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+      background:
+        radial-gradient(900px 380px at 50% -120px, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+        var(--bg);
       color: var(--text);
-      padding: 22px 14px 56px;
+      padding: 22px 14px 64px;
     }
-    .wrap { max-width: 820px; margin: 0 auto; }
-    .subtitle {
-      text-align: center;
-      color: var(--muted);
-      font-size: 16px;
-      margin: 0 0 16px;
+    .wrap { max-width: 840px; margin: 0 auto; }
+    .hero {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
     }
+    .title { margin: 0; font-size: 28px; font-weight: 850; letter-spacing: -0.03em; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
     .topbar {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      margin-bottom: 14px;
       flex-wrap: wrap;
+      margin-bottom: 14px;
     }
-    .topbar-right { display: flex; gap: 8px; }
+    .topbar-right { display: flex; gap: 8px; flex-wrap: wrap; }
     .box {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 18px;
+      border-radius: var(--radius);
+      padding: var(--pad);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.22);
     }
     .dropzone {
-      border: 2px dashed var(--dash);
-      border-radius: 16px;
+      border: 2px dashed color-mix(in srgb, var(--accent) 65%, var(--border));
+      border-radius: calc(var(--radius) - 4px);
       background: var(--surface);
-      padding: 36px 18px;
+      padding: 34px 18px;
       text-align: center;
       cursor: pointer;
       margin-bottom: 14px;
+      transition: border-color 0.15s ease, transform 0.15s ease;
     }
-    .dropzone.drag { background: rgba(245, 158, 11, 0.14); }
-    .drop-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
-    .drop-sub { font-size: 14px; color: var(--muted); }
-    input[type="text"], select, button {
+    .dropzone.drag { border-color: var(--accent); transform: translateY(-1px); }
+    .drop-title { font-size: 19px; font-weight: 750; margin-bottom: 6px; }
+    .drop-sub { font-size: 13.5px; color: var(--muted); }
+    input[type="text"], input[type="color"], select, button {
       font-family: inherit;
-      font-size: 15px;
-      border-radius: 12px;
+      font-size: 14.5px;
+      border-radius: calc(var(--radius) - 6px);
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text);
-      padding: 12px 14px;
+      padding: 11px 13px;
       outline: none;
     }
+    input[type="text"]:focus, select:focus { border-color: var(--accent); }
     .item-input { width: 100%; margin-bottom: 12px; }
     .row-3 {
       display: grid;
@@ -291,12 +304,12 @@ HTML_PAGE = """<!doctype html>
       margin-bottom: 12px;
     }
     button { cursor: pointer; font-weight: 700; }
-    button:hover { filter: brightness(1.06); }
+    button:hover { border-color: var(--accent); }
     .preview-wrap {
       display: none;
       position: relative;
-      width: 78px;
-      height: 78px;
+      width: 82px;
+      height: 82px;
       margin-bottom: 12px;
     }
     .preview-wrap img {
@@ -308,34 +321,35 @@ HTML_PAGE = """<!doctype html>
     }
     .preview-x {
       position: absolute;
-      top: -6px;
-      right: -6px;
+      top: -7px;
+      right: -7px;
       width: 24px;
       height: 24px;
       padding: 0;
       border-radius: 999px;
       background: var(--card);
       color: var(--text);
-      border: 1px solid var(--dash);
+      border: 1px solid var(--accent);
       font-size: 13px;
     }
     .cta {
       width: 100%;
       padding: 15px;
-      font-size: 18px;
-      font-weight: 800;
+      font-size: 17px;
+      font-weight: 850;
       border: none;
-      border-radius: 14px;
-      background: var(--cta);
-      color: var(--cta-ink);
+      border-radius: calc(var(--radius) - 4px);
+      background: var(--accent);
+      color: var(--accent-ink);
     }
-    .status { margin-top: 12px; font-size: 14px; color: var(--muted); }
+    .cta:hover { filter: brightness(1.06); }
+    .status { margin-top: 12px; font-size: 13.5px; color: var(--muted); }
     .card {
       margin-top: 14px;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 16px;
+      border-radius: var(--radius);
+      padding: var(--pad);
     }
     .store-list { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
     .store-item {
@@ -345,10 +359,10 @@ HTML_PAGE = """<!doctype html>
       gap: 10px;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 10px 12px;
+      border-radius: 12px;
+      padding: 10px 13px;
     }
-    a { color: var(--dash); text-decoration: none; font-weight: 700; }
+    a { color: var(--accent); text-decoration: none; font-weight: 700; }
     a:hover { text-decoration: underline; }
     .meta-bar {
       display: flex;
@@ -356,23 +370,70 @@ HTML_PAGE = """<!doctype html>
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
-      margin-top: 10px;
+      margin-top: 12px;
       font-size: 13px;
       color: var(--muted);
     }
-    @media (max-width: 600px) {
-      .row-3 { grid-template-columns: 1fr; }
-      .drop-title { font-size: 17px; }
+    .custom-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin: 12px 0;
+    }
+    .custom-field {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 13.5px;
+    }
+    .cam-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      z-index: 50;
+      place-items: center;
+      padding: 16px;
+    }
+    .cam-modal.open { display: grid; }
+    .cam-sheet {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 16px;
+    }
+    .cam-sheet video {
+      width: 100%;
+      border-radius: 14px;
+      background: #000;
+      max-height: 60vh;
+      object-fit: cover;
+    }
+    @media (max-width: 620px) {
+      .row-3, .custom-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
-<body data-theme="dark">
+<body data-theme="obsidian">
   <div class="wrap">
-    <p class="subtitle">Snap or type any item worldwide to check cost, reliability, stock, and stores.</p>
+    <div class="hero">
+      <div>
+        <h1 class="title">PriceSnap</h1>
+        <p class="subtitle">Snap or type any item to check cost, stock, and nearby AU stores — $0 core first.</p>
+      </div>
+      <span class="status" id="sourceTag" style="margin:0">Ready</span>
+    </div>
 
     <div class="topbar">
       <select id="currency" aria-label="Currency">
-        <option value="AUD">Auto Currency</option>
+        <option value="AUD">Auto Currency (AUD)</option>
         <option value="AUD">AUD</option>
         <option value="USD">USD</option>
       </select>
@@ -385,15 +446,15 @@ HTML_PAGE = """<!doctype html>
     <div id="view-scan" class="box">
       <div id="dropzone" class="dropzone" onclick="pickUpload()">
         <div class="drop-title">Drag &amp; Drop Any Photo Here</div>
-        <div class="drop-sub">Or tap to upload a photo–or type an item name below.</div>
+        <div class="drop-sub">Or tap to upload a photo — or type an item name below.</div>
       </div>
-      <input id="photoUpload" type="file" accept="image/*" style="display:none" onchange="handleFile(this.files[0])">
-      <input id="photoCamera" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleFile(this.files[0])">
+      <input id="photoUpload" type="file" accept="image/*" style="display:none" onchange="handleFile(this.files[0], 'upload')">
+      <input id="photoCamera" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleFile(this.files[0], 'camera')">
 
-      <input id="query" class="item-input" type="text" placeholder="Item name or note (e.g., iPhone 16e, size, condition)...">
+      <input id="query" class="item-input" type="text" placeholder="Item name or note (e.g., RG Nu Gundam, ESP32, iPhone)...">
 
       <div class="row-3">
-        <button type="button" onclick="pickCamera()">Camera</button>
+        <button type="button" onclick="openCamera()">Camera</button>
         <button type="button" onclick="pickUpload()">Upload</button>
         <button type="button" onclick="clearAll()">Clear</button>
       </div>
@@ -427,11 +488,34 @@ HTML_PAGE = """<!doctype html>
     </div>
 
     <div id="view-customize" class="box" style="display:none">
-      <div class="topbar"><strong>Customize</strong><button onclick="openView('scan')">Back to Scan</button></div>
+      <div class="topbar"><strong>Customize Studio</strong><button onclick="openView('scan')">Back to Scan</button></div>
       <div class="row-3">
-        <button onclick="setTheme('dark')">Warm Espresso</button>
-        <button onclick="setTheme('paper')">Paper Light</button>
-        <button onclick="setTheme('mint')">Forest Mint</button>
+        <button onclick="setTheme('obsidian')">Obsidian</button>
+        <button onclick="setTheme('daylight')">Daylight</button>
+        <button onclick="setTheme('amber')">Amber</button>
+      </div>
+      <div class="custom-grid">
+        <div class="custom-field">
+          <span>Accent Color</span>
+          <input id="accentPicker" type="color" value="#38bdf8" onchange="setAccent(this.value)" style="padding:2px;width:48px;height:36px">
+        </div>
+        <div class="custom-field">
+          <span>Corners</span>
+          <input id="radiusRange" type="range" min="8" max="28" value="18" oninput="setRadius(this.value)">
+        </div>
+        <label class="custom-field">
+          <span>Compact Cards</span>
+          <input id="compactToggle" type="checkbox" onchange="setCompact(this.checked)">
+        </label>
+        <label class="custom-field">
+          <span>Show Store Distances</span>
+          <input id="distToggle" type="checkbox" checked onchange="setShowDist(this.checked)">
+        </label>
+      </div>
+      <div class="row-3">
+        <button onclick="setTheme('mint')">Mint</button>
+        <button onclick="resetCustom()">Reset Defaults</button>
+        <button onclick="openView('scan')">Done</button>
       </div>
       <input id="customNiche" class="item-input" type="text" placeholder="Optional niche tag (e.g., RG, ESP32)">
       <label class="status"><input type="checkbox" id="enableSearch"> Enable Live Web Check on AI backup</label>
@@ -440,11 +524,26 @@ HTML_PAGE = """<!doctype html>
     <div id="result"></div>
   </div>
 
+  <div id="camModal" class="cam-modal" aria-hidden="true">
+    <div class="cam-sheet">
+      <div class="topbar"><strong>Live Camera</strong><button type="button" onclick="closeCamera()">Close</button></div>
+      <video id="camVideo" autoplay playsinline muted></video>
+      <div class="row-3" style="margin-top:12px;margin-bottom:0">
+        <button type="button" class="cta" onclick="captureFrame()" style="grid-column:span 2;padding:12px">Capture Photo</button>
+        <button type="button" onclick="switchFacing()">Flip</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     let coords = { lat: -33.808, lng: 150.916 };
     let currentFile = null;
     let photoSource = 'upload';
+    let lastResult = null;
+    let camStream = null;
+    let facingMode = 'environment';
     let historyItems = JSON.parse(localStorage.getItem('ps_hist') || '[]');
+    let showDistances = JSON.parse(localStorage.getItem('ps_dist') ?? 'true');
 
     function updateHistCount() {
       document.getElementById('histBtn').textContent = `History (${historyItems.length})`;
@@ -455,7 +554,36 @@ HTML_PAGE = """<!doctype html>
       document.body.setAttribute('data-theme', t);
       localStorage.setItem('ps_theme', t);
     }
-    setTheme(localStorage.getItem('ps_theme') || 'dark');
+    function setAccent(hex) {
+      document.documentElement.style.setProperty('--accent', hex);
+      document.getElementById('accentPicker').value = hex;
+      localStorage.setItem('ps_accent', hex);
+    }
+    function setRadius(px) {
+      document.documentElement.style.setProperty('--radius', `${px}px`);
+      document.getElementById('radiusRange').value = px;
+      localStorage.setItem('ps_radius', px);
+    }
+    function setCompact(on) {
+      document.body.classList.toggle('compact', !!on);
+      document.getElementById('compactToggle').checked = !!on;
+      localStorage.setItem('ps_compact', JSON.stringify(!!on));
+    }
+    function setShowDist(on) {
+      showDistances = !!on;
+      document.getElementById('distToggle').checked = showDistances;
+      localStorage.setItem('ps_dist', JSON.stringify(showDistances));
+      if (lastResult) finishResult(lastResult.data, lastResult.offerAI, true);
+    }
+    function resetCustom() {
+      setTheme('obsidian'); setAccent('#38bdf8'); setRadius(18); setCompact(false); setShowDist(true);
+    }
+
+    setTheme(localStorage.getItem('ps_theme') || 'obsidian');
+    setAccent(localStorage.getItem('ps_accent') || '#38bdf8');
+    setRadius(localStorage.getItem('ps_radius') || '18');
+    setCompact(JSON.parse(localStorage.getItem('ps_compact') || 'false'));
+    setShowDist(showDistances);
 
     function openView(v) {
       document.getElementById('view-scan').style.display = v === 'scan' ? 'block' : 'none';
@@ -471,21 +599,69 @@ HTML_PAGE = """<!doctype html>
       el.click();
     }
 
-    function pickCamera() {
+    async function openCamera() {
       photoSource = 'camera';
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        try {
+          stopCameraStream();
+          camStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode },
+            audio: false
+          });
+          const video = document.getElementById('camVideo');
+          video.srcObject = camStream;
+          document.getElementById('camModal').classList.add('open');
+          return;
+        } catch (_) {
+          // Fall back to native capture input below
+        }
+      }
       const el = document.getElementById('photoCamera');
       el.value = '';
       el.click();
     }
 
-    function handleFile(file) {
+    function switchFacing() {
+      facingMode = facingMode === 'environment' ? 'user' : 'environment';
+      openCamera();
+    }
+
+    function stopCameraStream() {
+      if (camStream) {
+        camStream.getTracks().forEach(t => t.stop());
+        camStream = null;
+      }
+    }
+
+    function closeCamera() {
+      stopCameraStream();
+      document.getElementById('camModal').classList.remove('open');
+    }
+
+    function captureFrame() {
+      const video = document.getElementById('camVideo');
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 800;
+      canvas.height = video.videoHeight || 600;
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(blob => {
+        if (!blob) return;
+        const file = new File([blob], `snap-${Date.now()}.jpg`, { type: 'image/jpeg' });
+        handleFile(file, 'camera');
+        closeCamera();
+      }, 'image/jpeg', 0.85);
+    }
+
+    function handleFile(file, src = 'upload') {
       if (!file) return;
       currentFile = file;
+      photoSource = src;
       const url = URL.createObjectURL(file);
       document.getElementById('previewImg').src = url;
       document.getElementById('previewWrap').style.display = 'block';
+      document.getElementById('sourceTag').textContent = src === 'camera' ? 'Source: Camera' : 'Source: Upload';
       document.getElementById('status').textContent =
-        photoSource === 'camera' ? `Camera captured: ${file.name}` : `Uploaded: ${file.name}`;
+        src === 'camera' ? `Captured: ${file.name}` : `Uploaded: ${file.name}`;
     }
 
     function clearPhoto() {
@@ -493,6 +669,7 @@ HTML_PAGE = """<!doctype html>
       document.getElementById('photoUpload').value = '';
       document.getElementById('photoCamera').value = '';
       document.getElementById('previewWrap').style.display = 'none';
+      document.getElementById('sourceTag').textContent = 'Ready';
     }
 
     function clearAll() {
@@ -506,9 +683,8 @@ HTML_PAGE = """<!doctype html>
     ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag'); }));
     ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag'); }));
     dz.addEventListener('drop', e => {
-      photoSource = 'upload';
       const f = e.dataTransfer.files && e.dataTransfer.files[0];
-      if (f) handleFile(f);
+      if (f) handleFile(f, 'upload');
     });
 
     function requestGPS() {
@@ -535,7 +711,7 @@ HTML_PAGE = """<!doctype html>
     async function snapAndCheck(forceAI = false) {
       const text = document.getElementById('query').value.trim();
       if (!text && !currentFile) {
-        document.getElementById('status').textContent = 'Drop a photo or type an item name first.';
+        document.getElementById('status').textContent = 'Drop a photo, snap with Camera, or type an item first.';
         return;
       }
 
@@ -570,19 +746,24 @@ HTML_PAGE = """<!doctype html>
       }
     }
 
-    function finishResult(data, offerAI) {
+    function finishResult(data, offerAI, skipSave = false) {
       document.getElementById('status').textContent = '';
       if (data.error) {
         document.getElementById('result').innerHTML = `<div class="card status">${data.error}</div>`;
         return;
       }
-      historyItems.unshift(data);
-      historyItems = historyItems.slice(0, 30);
-      localStorage.setItem('ps_hist', JSON.stringify(historyItems));
-      updateHistCount();
+      lastResult = { data, offerAI };
+      if (!skipSave) {
+        historyItems.unshift(data);
+        historyItems = historyItems.slice(0, 30);
+        localStorage.setItem('ps_hist', JSON.stringify(historyItems));
+        updateHistCount();
+      }
 
       const stores = (data.nearby_stores || []).map(s => {
-        const dist = s.distance_km !== null && s.distance_km !== undefined ? `~${s.distance_km} km` : 'Online';
+        const dist = showDistances
+          ? (s.distance_km !== null && s.distance_km !== undefined ? `~${s.distance_km} km` : 'Online')
+          : 'Store link';
         const map = s.maps_url ? ` · <a href="${s.maps_url}" target="_blank">Map</a>` : '';
         return `<li class="store-item"><a href="${s.url}" target="_blank">${s.store}</a><span class="status">${dist}${map}</span></li>`;
       }).join('');
