@@ -17,30 +17,30 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 CACHE_TTL_SECONDS = int(os.environ.get("PRICESNAP_CACHE_TTL", "21600"))
 _CACHE: dict[str, tuple[float, dict]] = {}
 
-DEFAULT_LOC = {"lat": -33.808, "lng": 150.916, "label": "Pemulwuy NSW (default)"}
+DEFAULT_LOC = {"lat": -33.8688, "lng": 151.2093, "label": "Location not set"}
 
 STORE_HUBS = {
     "pharmacy": [
-        ("Chemist Warehouse Parramatta", -33.814, 151.004, "https://www.chemistwarehouse.com.au/search?searchtext={q}"),
-        ("Priceline Pharmacy Parramatta", -33.813, 151.002, "https://www.priceline.com.au/search?q={q}"),
+        ("Chemist Warehouse (AU)", -33.873, 151.207, "https://www.chemistwarehouse.com.au/search?searchtext={q}"),
+        ("Priceline Pharmacy (AU)", -33.871, 151.206, "https://www.priceline.com.au/search?q={q}"),
         ("Coles Supermarket (AU)", None, None, "https://www.coles.com.au/search?q={q}"),
         ("Woolworths (AU)", None, None, "https://www.woolworths.com.au/shop/search/products?searchTerm={q}"),
     ],
     "gunpla": [
-        ("Hobbyco Sydney CBD", -33.873, 151.207, "https://www.hobbyco.com.au/search?q={q}"),
+        ("Hobbyco (AU)", -33.873, 151.207, "https://www.hobbyco.com.au/search?q={q}"),
         ("Frontline Hobbies (AU)", None, None, "https://www.frontlinehobbies.com.au/catalogsearch/result/?q={q}"),
         ("Mecha Express (AU)", None, None, "https://mechaexpress.com/search?q={q}"),
         ("Amazon AU (Online)", None, None, "https://www.amazon.com.au/s?k={q}"),
     ],
     "electronics": [
-        ("Jaycar Parramatta", -33.812, 150.998, "https://www.jaycar.com.au/search?q={q}"),
+        ("Jaycar (AU)", -33.874, 151.208, "https://www.jaycar.com.au/search?q={q}"),
         ("Core Electronics (AU)", None, None, "https://core-electronics.com.au/catalogsearch/result/?q={q}"),
         ("Altronics (AU)", None, None, "https://www.altronics.com.au/search/?q={q}"),
         ("eBay AU (Online)", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
     ],
     "tech": [
-        ("JB Hi-Fi Parramatta", -33.813, 151.003, "https://www.jbhifi.com.au/search?query={q}"),
-        ("Officeworks Lidcombe", -33.864, 151.044, "https://www.officeworks.com.au/shop/officeworks/search?q={q}"),
+        ("JB Hi-Fi (AU)", -33.872, 151.206, "https://www.jbhifi.com.au/search?query={q}"),
+        ("Officeworks (AU)", -33.876, 151.205, "https://www.officeworks.com.au/shop/officeworks/search?q={q}"),
         ("Amazon AU (Online)", None, None, "https://www.amazon.com.au/s?k={q}"),
         ("eBay AU (Refurb/Used)", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
     ],
@@ -90,14 +90,21 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return round(2 * r * math.asin(math.sqrt(a)), 1)
 
 
-def build_nearby_stores(query: str, category: str, custom_niche: str, lat: float, lng: float) -> tuple[str, list[dict]]:
+def build_nearby_stores(
+    query: str,
+    category: str,
+    custom_niche: str,
+    lat: float | None,
+    lng: float | None,
+) -> tuple[str, list[dict]]:
     term = f"{query} {custom_niche}".strip() if custom_niche else query
     hub_key = detect_hub(term, category)
     q = quote_plus(term)
     hubs = STORE_HUBS.get(hub_key, STORE_HUBS["general"])
+    has_coords = lat is not None and lng is not None
     rows = []
     for name, slat, slng, tpl in hubs:
-        if slat is not None and slng is not None:
+        if has_coords and slat is not None and slng is not None:
             dist = haversine_km(lat, lng, slat, slng)
             maps_url = f"https://www.google.com/maps/search/?api=1&query={quote_plus(name)}"
         else:
@@ -142,6 +149,15 @@ def get_client() -> genai.Client:
     return genai.Client(api_key=api_key) if api_key else genai.Client()
 
 
+def _parse_optional_coord(val) -> float | None:
+    if val is None or val == "":
+        return None
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None
+
+
 @app.post("/api/lookup")
 def lookup():
     data = request.get_json(silent=True) or {}
@@ -149,8 +165,8 @@ def lookup():
     custom_niche = (data.get("custom_niche") or "").strip()[:60]
     text_query = (data.get("query") or "").strip()[:160]
     currency = (data.get("currency") or "AUD").strip().upper()
-    lat = float(data.get("lat") if data.get("lat") is not None else DEFAULT_LOC["lat"])
-    lng = float(data.get("lng") if data.get("lng") is not None else DEFAULT_LOC["lng"])
+    lat = _parse_optional_coord(data.get("lat"))
+    lng = _parse_optional_coord(data.get("lng"))
 
     if not text_query:
         return jsonify({"error": "Type an item name or drop a photo first."}), 400
@@ -177,7 +193,7 @@ def lookup():
         "summary_paragraph": (
             cached[1].get("summary_paragraph")
             if cached and cached[1].get("summary_paragraph")
-            else f"Non-AI check for {item_name}: routed to {hub_key} stores sorted by distance from your location. {band_note}"
+            else f"Non-AI check for {item_name}: routed to {hub_key} stores. {band_note}"
         ),
         "reliability": cached[1].get("reliability") if cached else "Check recent buyer reviews",
         "stock_note": cached[1].get("stock_note") if cached else "Click a store link to verify live shelf stock",
@@ -196,8 +212,8 @@ def analyze():
     image_b64 = (data.get("image_base64") or "").strip()
     currency = (data.get("currency") or "AUD").strip().upper()
     enable_search = bool(data.get("enable_search", False))
-    lat = float(data.get("lat") if data.get("lat") is not None else DEFAULT_LOC["lat"])
-    lng = float(data.get("lng") if data.get("lng") is not None else DEFAULT_LOC["lng"])
+    lat = _parse_optional_coord(data.get("lat"))
+    lng = _parse_optional_coord(data.get("lng"))
 
     if not text_query and not image_b64:
         return jsonify({"error": "Snap a photo or type an item first."}), 400
@@ -334,6 +350,11 @@ HTML_PAGE = """<!doctype html>
       display: flex;
       flex-direction: column;
     }
+    :fullscreen body, :-webkit-full-screen body {
+      width: 100vw;
+      height: 100dvh;
+      padding: 12px 16px;
+    }
 
     .wrap {
       width: 100%;
@@ -410,6 +431,7 @@ HTML_PAGE = """<!doctype html>
     .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
     button { cursor: pointer; font-weight: 700; }
     button:hover { border-color: var(--accent); }
+    button.active-btn { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
     .btn-cam { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
     .cta {
       width: 100%; padding: 12px 16px; font-size: 15.5px; font-weight: 850; border: none;
@@ -465,7 +487,7 @@ HTML_PAGE = """<!doctype html>
           <button id="modePhone" onclick="setLayout('phone')">Phone</button>
           <button id="modeLaptop" class="active" onclick="setLayout('laptop')">Laptop</button>
         </div>
-        <button type="button" onclick="toggleFullscreen()">Fullscreen</button>
+        <button type="button" id="fsBtn" onclick="toggleFullscreen()">Fullscreen</button>
         <button type="button" onclick="openView('customize')">Customize</button>
         <button type="button" id="histBtn" onclick="openView('history')">History (0)</button>
       </div>
@@ -501,7 +523,7 @@ HTML_PAGE = """<!doctype html>
         <div id="status" class="status" style="margin-top:6px"></div>
 
         <div class="meta-bar">
-          <span id="locText">Pemulwuy NSW (default)</span>
+          <span id="locText">Location not set</span>
           <span>
             <select id="category" style="padding:5px 9px;font-size:12.5px">
               <option value="general">Auto Hub</option>
@@ -549,7 +571,7 @@ HTML_PAGE = """<!doctype html>
   </div>
 
   <script>
-    let coords = { lat: -33.808, lng: 150.916 };
+    let coords = { lat: null, lng: null };
     let currentFile = null;
     let photoSource = 'upload';
     let lastResult = null;
@@ -559,13 +581,31 @@ HTML_PAGE = """<!doctype html>
     let savedItems = JSON.parse(localStorage.getItem('ps_saved') || '[]');
     let showDistances = JSON.parse(localStorage.getItem('ps_dist') ?? 'true');
 
-    function toggleFullscreen() {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.().catch(() => {});
-      } else {
-        document.exitFullscreen?.().catch(() => {});
-      }
+    function syncFullscreenButton() {
+      const btn = document.getElementById('fsBtn');
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      btn.textContent = isFs ? 'Exit Fullscreen' : 'Fullscreen';
+      btn.classList.toggle('active-btn', isFs);
     }
+
+    async function toggleFullscreen() {
+      const target = document.documentElement;
+      try {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          if (target.requestFullscreen) await target.requestFullscreen();
+          else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
+        } else {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        }
+      } catch (_) {
+        document.getElementById('status').textContent = 'Fullscreen blocked by browser.';
+      }
+      syncFullscreenButton();
+    }
+
+    document.addEventListener('fullscreenchange', syncFullscreenButton);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
 
     function setLayout(mode) {
       document.body.setAttribute('data-layout', mode);
@@ -675,7 +715,7 @@ HTML_PAGE = """<!doctype html>
             snapAndCheck(false);
           }
         },
-        () => { document.getElementById('locText').textContent = 'GPS blocked — Pemulwuy NSW'; }
+        () => { document.getElementById('locText').textContent = 'GPS blocked'; }
       );
     }
 
