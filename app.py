@@ -194,101 +194,145 @@ def analyze():
 HTML_PAGE = """<!doctype html>
 <html lang="en">
 <head>
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>PriceSnap</title>
   <style>
     :root {
-      --bg: #0c0f16;
-      --card: #141925;
-      --surface: #1b2232;
-      --border: #2a344b;
+      --bg: #070a10;
+      --card: #0f1522;
+      --surface: #151d2e;
+      --border: #24314a;
       --accent: #38bdf8;
-      --accent-ink: #061522;
-      --text: #f3f6fc;
-      --muted: #98a6c2;
-      --radius: 18px;
-      --pad: 20px;
+      --accent-2: #818cf8;
+      --accent-ink: #04121f;
+      --text: #f3f7ff;
+      --muted: #8ea1c0;
+      --radius: 20px;
+      --pad: 18px;
+      --maxw: 490px;
+    }
+    body[data-layout="laptop"] {
+      --maxw: 920px;
+      --pad: 22px;
     }
     body[data-theme="daylight"] {
-      --bg: #eef2f7;
+      --bg: #edf2f8;
       --card: #ffffff;
-      --surface: #f4f7fb;
-      --border: #d7dfeb;
+      --surface: #f4f7fc;
+      --border: #d5dfec;
       --text: #0f172a;
-      --muted: #5b6980;
+      --muted: #5a6980;
     }
     body[data-theme="amber"] {
-      --bg: #14100c;
-      --card: #1e1812;
-      --surface: #282018;
-      --border: #3f3326;
+      --bg: #120e0a;
+      --card: #1b1510;
+      --surface: #251d16;
+      --border: #3c2f23;
       --text: #fbf6ef;
       --muted: #c2b19b;
     }
     body[data-theme="mint"] {
-      --bg: #0b1614;
-      --card: #11221f;
-      --surface: #182e2a;
-      --border: #274842;
-      --text: #ecfdf8;
-      --muted: #98c7bc;
+      --bg: #091412;
+      --card: #10201d;
+      --surface: #162b27;
+      --border: #254640;
+      --text: #ebfdf8;
+      --muted: #94c4b8;
     }
     body.compact { --pad: 13px; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
       background:
-        radial-gradient(900px 380px at 50% -120px, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+        radial-gradient(640px 320px at 20% -80px, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
+        radial-gradient(520px 280px at 85% -60px, color-mix(in srgb, var(--accent-2) 20%, transparent), transparent 70%),
         var(--bg);
       color: var(--text);
-      padding: 22px 14px 64px;
+      padding: 18px 14px 56px;
     }
-    .wrap { max-width: 840px; margin: 0 auto; }
-    .hero {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
-    }
-    .title { margin: 0; font-size: 28px; font-weight: 850; letter-spacing: -0.03em; }
-    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
-    .topbar {
+    .wrap { max-width: var(--maxw); margin: 0 auto; transition: max-width 0.2s ease; }
+    .header {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      flex-wrap: wrap;
       margin-bottom: 14px;
     }
-    .topbar-right { display: flex; gap: 8px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: var(--accent-ink); display: grid; place-items: center;
+      font-weight: 900; font-size: 18px;
+      box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 32%, transparent);
+    }
+    .title { margin: 0; font-size: 22px; font-weight: 850; letter-spacing: -0.03em; }
+    .seg {
+      display: inline-flex;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .seg button.active {
+      background: var(--surface);
+      color: var(--text);
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .topbar-right { display: flex; gap: 8px; }
     .box {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: var(--pad);
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.22);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+    }
+    .grid-main {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    body[data-layout="laptop"] .grid-main {
+      grid-template-columns: 1.05fr 1fr;
+      align-items: start;
     }
     .dropzone {
       border: 2px dashed color-mix(in srgb, var(--accent) 65%, var(--border));
       border-radius: calc(var(--radius) - 4px);
       background: var(--surface);
-      padding: 34px 18px;
+      padding: 34px 16px;
       text-align: center;
       cursor: pointer;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       transition: border-color 0.15s ease, transform 0.15s ease;
     }
     .dropzone.drag { border-color: var(--accent); transform: translateY(-1px); }
-    .drop-title { font-size: 19px; font-weight: 750; margin-bottom: 6px; }
-    .drop-sub { font-size: 13.5px; color: var(--muted); }
+    .drop-title { font-size: 18px; font-weight: 800; margin-bottom: 4px; }
+    .drop-sub { font-size: 13px; color: var(--muted); }
     input[type="text"], input[type="color"], select, button {
       font-family: inherit;
       font-size: 14.5px;
-      border-radius: calc(var(--radius) - 6px);
+      border-radius: calc(var(--radius) - 7px);
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text);
@@ -296,41 +340,35 @@ HTML_PAGE = """<!doctype html>
       outline: none;
     }
     input[type="text"]:focus, select:focus { border-color: var(--accent); }
-    .item-input { width: 100%; margin-bottom: 12px; }
+    .item-input { width: 100%; margin-bottom: 10px; }
     .row-3 {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-bottom: 12px;
+      gap: 8px;
+      margin-bottom: 10px;
     }
     button { cursor: pointer; font-weight: 700; }
     button:hover { border-color: var(--accent); }
+    .btn-cam {
+      background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+      border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+    }
     .preview-wrap {
       display: none;
       position: relative;
       width: 82px;
       height: 82px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
     .preview-wrap img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      border-radius: 12px;
-      border: 1px solid var(--border);
+      width: 100%; height: 100%; object-fit: cover;
+      border-radius: 12px; border: 1px solid var(--border);
     }
     .preview-x {
-      position: absolute;
-      top: -7px;
-      right: -7px;
-      width: 24px;
-      height: 24px;
-      padding: 0;
-      border-radius: 999px;
-      background: var(--card);
-      color: var(--text);
-      border: 1px solid var(--accent);
-      font-size: 13px;
+      position: absolute; top: -7px; right: -7px;
+      width: 24px; height: 24px; padding: 0; border-radius: 999px;
+      background: var(--card); color: var(--text);
+      border: 1px solid var(--accent); font-size: 13px;
     }
     .cta {
       width: 100%;
@@ -339,11 +377,12 @@ HTML_PAGE = """<!doctype html>
       font-weight: 850;
       border: none;
       border-radius: calc(var(--radius) - 4px);
-      background: var(--accent);
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
       color: var(--accent-ink);
+      box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 28%, transparent);
     }
     .cta:hover { filter: brightness(1.06); }
-    .status { margin-top: 12px; font-size: 13.5px; color: var(--muted); }
+    .status { margin-top: 10px; font-size: 13px; color: var(--muted); }
     .card {
       margin-top: 14px;
       background: var(--card);
@@ -351,6 +390,7 @@ HTML_PAGE = """<!doctype html>
       border-radius: var(--radius);
       padding: var(--pad);
     }
+    body[data-layout="laptop"] .card-side { margin-top: 0; }
     .store-list { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
     .store-item {
       display: flex;
@@ -371,31 +411,31 @@ HTML_PAGE = """<!doctype html>
       gap: 8px;
       flex-wrap: wrap;
       margin-top: 12px;
-      font-size: 13px;
+      font-size: 12.5px;
       color: var(--muted);
     }
     .custom-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
+      gap: 10px;
       margin: 12px 0;
     }
     .custom-field {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px;
+      padding: 11px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      font-size: 13.5px;
+      font-size: 13px;
     }
     .cam-modal {
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.78);
+      background: rgba(0, 0, 0, 0.82);
       z-index: 50;
       place-items: center;
       padding: 16px;
@@ -403,32 +443,36 @@ HTML_PAGE = """<!doctype html>
     .cam-modal.open { display: grid; }
     .cam-sheet {
       width: 100%;
-      max-width: 520px;
+      max-width: 500px;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 20px;
+      border-radius: 22px;
       padding: 16px;
     }
     .cam-sheet video {
       width: 100%;
       border-radius: 14px;
       background: #000;
-      max-height: 60vh;
+      max-height: 62vh;
       object-fit: cover;
     }
-    @media (max-width: 620px) {
-      .row-3, .custom-grid { grid-template-columns: 1fr; }
+    @media (max-width: 640px) {
+      .custom-grid { grid-template-columns: 1fr; }
+      body[data-layout="laptop"] .grid-main { grid-template-columns: 1fr; }
     }
   </style>
 </head>
-<body data-theme="obsidian">
+<body data-theme="obsidian" data-layout="phone">
   <div class="wrap">
-    <div class="hero">
-      <div>
+    <div class="header">
+      <div class="brand">
+        <div class="logo">P</div>
         <h1 class="title">PriceSnap</h1>
-        <p class="subtitle">Snap or type any item to check cost, stock, and nearby AU stores — $0 core first.</p>
       </div>
-      <span class="status" id="sourceTag" style="margin:0">Ready</span>
+      <div class="seg" role="group" aria-label="View mode">
+        <button id="modePhone" class="active" onclick="setLayout('phone')">Phone</button>
+        <button id="modeLaptop" onclick="setLayout('laptop')">Laptop</button>
+      </div>
     </div>
 
     <div class="topbar">
@@ -443,42 +487,48 @@ HTML_PAGE = """<!doctype html>
       </div>
     </div>
 
-    <div id="view-scan" class="box">
-      <div id="dropzone" class="dropzone" onclick="pickUpload()">
-        <div class="drop-title">Drag &amp; Drop Any Photo Here</div>
-        <div class="drop-sub">Or tap to upload a photo — or type an item name below.</div>
+    <div id="view-scan" class="grid-main">
+      <div class="box">
+        <div id="dropzone" class="dropzone" onclick="pickUpload()">
+          <div class="drop-title">Drag &amp; Drop Any Photo</div>
+          <div class="drop-sub">Tap to upload or use Live Camera</div>
+        </div>
+        <input id="photoUpload" type="file" accept="image/*" style="display:none" onchange="handleFile(this.files[0], 'upload')">
+        <input id="photoCamera" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleFile(this.files[0], 'camera')">
+
+        <input id="query" class="item-input" type="text" placeholder="Item name (e.g., RG Nu Gundam, ESP32, iPhone)...">
+
+        <div class="row-3">
+          <button type="button" class="btn-cam" onclick="openCamera()">Camera</button>
+          <button type="button" onclick="pickUpload()">Upload</button>
+          <button type="button" onclick="clearAll()">Clear</button>
+        </div>
+
+        <div id="status" class="status"></div>
+
+        <div id="previewWrap" class="preview-wrap">
+          <img id="previewImg" alt="Selected item">
+          <button type="button" class="preview-x" onclick="clearPhoto()" title="Remove photo">×</button>
+        </div>
+
+        <button type="button" class="cta" onclick="snapAndCheck()">Snap &amp; Check</button>
+
+        <div class="meta-bar">
+          <span id="locText">Pemulwuy NSW (default)</span>
+          <span>
+            <select id="category" style="padding:6px 10px;font-size:13px">
+              <option value="general">General</option>
+              <option value="gunpla">Gunpla</option>
+              <option value="electronics">Electronics</option>
+              <option value="tech">Tech</option>
+            </select>
+            <button type="button" style="padding:6px 10px;font-size:13px" onclick="requestGPS()">GPS</button>
+          </span>
+        </div>
       </div>
-      <input id="photoUpload" type="file" accept="image/*" style="display:none" onchange="handleFile(this.files[0], 'upload')">
-      <input id="photoCamera" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleFile(this.files[0], 'camera')">
 
-      <input id="query" class="item-input" type="text" placeholder="Item name or note (e.g., RG Nu Gundam, ESP32, iPhone)...">
-
-      <div class="row-3">
-        <button type="button" onclick="openCamera()">Camera</button>
-        <button type="button" onclick="pickUpload()">Upload</button>
-        <button type="button" onclick="clearAll()">Clear</button>
-      </div>
-
-      <div id="status" class="status"></div>
-
-      <div id="previewWrap" class="preview-wrap">
-        <img id="previewImg" alt="Selected item">
-        <button type="button" class="preview-x" onclick="clearPhoto()" title="Remove photo">×</button>
-      </div>
-
-      <button type="button" class="cta" onclick="snapAndCheck()">Snap &amp; Check</button>
-
-      <div class="meta-bar">
-        <span id="locText">Pemulwuy NSW (default)</span>
-        <span>
-          <select id="category" style="padding:6px 10px;font-size:13px">
-            <option value="general">General</option>
-            <option value="gunpla">Gunpla</option>
-            <option value="electronics">Electronics</option>
-            <option value="tech">Tech</option>
-          </select>
-          <button type="button" style="padding:6px 10px;font-size:13px" onclick="requestGPS()">GPS</button>
-        </span>
+      <div id="result" class="card card-side">
+        <div class="status" style="margin:0">Results &amp; closest AU stores appear here.</div>
       </div>
     </div>
 
@@ -497,11 +547,11 @@ HTML_PAGE = """<!doctype html>
       <div class="custom-grid">
         <div class="custom-field">
           <span>Accent Color</span>
-          <input id="accentPicker" type="color" value="#38bdf8" onchange="setAccent(this.value)" style="padding:2px;width:48px;height:36px">
+          <input id="accentPicker" type="color" value="#38bdf8" onchange="setAccent(this.value)" style="padding:2px;width:48px;height:34px">
         </div>
         <div class="custom-field">
           <span>Corners</span>
-          <input id="radiusRange" type="range" min="8" max="28" value="18" oninput="setRadius(this.value)">
+          <input id="radiusRange" type="range" min="10" max="28" value="20" oninput="setRadius(this.value)">
         </div>
         <label class="custom-field">
           <span>Compact Cards</span>
@@ -520,8 +570,6 @@ HTML_PAGE = """<!doctype html>
       <input id="customNiche" class="item-input" type="text" placeholder="Optional niche tag (e.g., RG, ESP32)">
       <label class="status"><input type="checkbox" id="enableSearch"> Enable Live Web Check on AI backup</label>
     </div>
-
-    <div id="result"></div>
   </div>
 
   <div id="camModal" class="cam-modal" aria-hidden="true">
@@ -544,6 +592,14 @@ HTML_PAGE = """<!doctype html>
     let facingMode = 'environment';
     let historyItems = JSON.parse(localStorage.getItem('ps_hist') || '[]');
     let showDistances = JSON.parse(localStorage.getItem('ps_dist') ?? 'true');
+
+    function setLayout(mode) {
+      document.body.setAttribute('data-layout', mode);
+      document.getElementById('modePhone').classList.toggle('active', mode === 'phone');
+      document.getElementById('modeLaptop').classList.toggle('active', mode === 'laptop');
+      localStorage.setItem('ps_layout', mode);
+    }
+    setLayout(localStorage.getItem('ps_layout') || 'phone');
 
     function updateHistCount() {
       document.getElementById('histBtn').textContent = `History (${historyItems.length})`;
@@ -576,17 +632,17 @@ HTML_PAGE = """<!doctype html>
       if (lastResult) finishResult(lastResult.data, lastResult.offerAI, true);
     }
     function resetCustom() {
-      setTheme('obsidian'); setAccent('#38bdf8'); setRadius(18); setCompact(false); setShowDist(true);
+      setTheme('obsidian'); setAccent('#38bdf8'); setRadius(20); setCompact(false); setShowDist(true); setLayout('phone');
     }
 
     setTheme(localStorage.getItem('ps_theme') || 'obsidian');
     setAccent(localStorage.getItem('ps_accent') || '#38bdf8');
-    setRadius(localStorage.getItem('ps_radius') || '18');
+    setRadius(localStorage.getItem('ps_radius') || '20');
     setCompact(JSON.parse(localStorage.getItem('ps_compact') || 'false'));
     setShowDist(showDistances);
 
     function openView(v) {
-      document.getElementById('view-scan').style.display = v === 'scan' ? 'block' : 'none';
+      document.getElementById('view-scan').style.display = v === 'scan' ? 'grid' : 'none';
       document.getElementById('view-history').style.display = v === 'history' ? 'block' : 'none';
       document.getElementById('view-customize').style.display = v === 'customize' ? 'block' : 'none';
       if (v === 'history') renderHistory();
@@ -604,17 +660,11 @@ HTML_PAGE = """<!doctype html>
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         try {
           stopCameraStream();
-          camStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode },
-            audio: false
-          });
-          const video = document.getElementById('camVideo');
-          video.srcObject = camStream;
+          camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio: false });
+          document.getElementById('camVideo').srcObject = camStream;
           document.getElementById('camModal').classList.add('open');
           return;
-        } catch (_) {
-          // Fall back to native capture input below
-        }
+        } catch (_) {}
       }
       const el = document.getElementById('photoCamera');
       el.value = '';
@@ -627,10 +677,7 @@ HTML_PAGE = """<!doctype html>
     }
 
     function stopCameraStream() {
-      if (camStream) {
-        camStream.getTracks().forEach(t => t.stop());
-        camStream = null;
-      }
+      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
     }
 
     function closeCamera() {
@@ -656,12 +703,9 @@ HTML_PAGE = """<!doctype html>
       if (!file) return;
       currentFile = file;
       photoSource = src;
-      const url = URL.createObjectURL(file);
-      document.getElementById('previewImg').src = url;
+      document.getElementById('previewImg').src = URL.createObjectURL(file);
       document.getElementById('previewWrap').style.display = 'block';
-      document.getElementById('sourceTag').textContent = src === 'camera' ? 'Source: Camera' : 'Source: Upload';
-      document.getElementById('status').textContent =
-        src === 'camera' ? `Captured: ${file.name}` : `Uploaded: ${file.name}`;
+      document.getElementById('status').textContent = src === 'camera' ? `Camera: ${file.name}` : `Uploaded: ${file.name}`;
     }
 
     function clearPhoto() {
@@ -669,14 +713,13 @@ HTML_PAGE = """<!doctype html>
       document.getElementById('photoUpload').value = '';
       document.getElementById('photoCamera').value = '';
       document.getElementById('previewWrap').style.display = 'none';
-      document.getElementById('sourceTag').textContent = 'Ready';
     }
 
     function clearAll() {
       clearPhoto();
       document.getElementById('query').value = '';
       document.getElementById('status').textContent = '';
-      document.getElementById('result').innerHTML = '';
+      document.getElementById('result').innerHTML = '<div class="status" style="margin:0">Results &amp; closest AU stores appear here.</div>';
     }
 
     const dz = document.getElementById('dropzone');
@@ -733,23 +776,21 @@ HTML_PAGE = """<!doctype html>
           method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify(payload)
         });
-        const data = await r.json();
-        finishResult(data, false);
+        finishResult(await r.json(), false);
       } else {
         document.getElementById('status').textContent = 'Fast check ($0)...';
         const r = await fetch('/api/lookup', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify(payload)
         });
-        const data = await r.json();
-        finishResult(data, true);
+        finishResult(await r.json(), true);
       }
     }
 
     function finishResult(data, offerAI, skipSave = false) {
       document.getElementById('status').textContent = '';
       if (data.error) {
-        document.getElementById('result').innerHTML = `<div class="card status">${data.error}</div>`;
+        document.getElementById('result').innerHTML = `<div class="status" style="margin:0">${data.error}</div>`;
         return;
       }
       lastResult = { data, offerAI };
@@ -765,20 +806,18 @@ HTML_PAGE = """<!doctype html>
           ? (s.distance_km !== null && s.distance_km !== undefined ? `~${s.distance_km} km` : 'Online')
           : 'Store link';
         const map = s.maps_url ? ` · <a href="${s.maps_url}" target="_blank">Map</a>` : '';
-        return `<li class="store-item"><a href="${s.url}" target="_blank">${s.store}</a><span class="status">${dist}${map}</span></li>`;
+        return `<li class="store-item"><a href="${s.url}" target="_blank">${s.store}</a><span class="status" style="margin:0">${dist}${map}</span></li>`;
       }).join('');
       const price = (data.estimated_low || data.estimated_high)
         ? `${data.estimated_low || '?'} – ${data.estimated_high || '?'}`
         : 'Direct store check';
 
       document.getElementById('result').innerHTML = `
-        <div class="card">
-          <strong>${data.item_name || 'Item'}</strong> <span class="status">(${data.confidence || ''}${data.cached ? ' · cached' : ''})</span>
-          <div style="margin:6px 0">Est. Price: <b>${price}</b></div>
-          <div class="status">${data.notes || ''}</div>
-          <ul class="store-list">${stores}</ul>
-          ${offerAI ? '<button type="button" onclick="snapAndCheck(true)">Run AI Estimate</button>' : ''}
-        </div>`;
+        <strong>${data.item_name || 'Item'}</strong> <span class="status">(${data.confidence || ''}${data.cached ? ' · cached' : ''})</span>
+        <div style="margin:8px 0">Est. Price: <b>${price}</b></div>
+        <div class="status" style="margin:0 0 8px">${data.notes || ''}</div>
+        <ul class="store-list">${stores}</ul>
+        ${offerAI ? '<button type="button" onclick="snapAndCheck(true)">Run AI Estimate</button>' : ''}`;
     }
 
     function renderHistory() {
