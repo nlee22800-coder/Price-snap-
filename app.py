@@ -307,8 +307,8 @@ HTML_PAGE = """<!doctype html>
       --accent-ink: #04121f;
       --text: #f3f7ff;
       --muted: #8ea1c0;
-      --radius: 20px;
-      --pad: 18px;
+      --radius: 16px;
+      --pad: 16px;
     }
     body[data-theme="daylight"] {
       --bg: #edf2f8; --card: #ffffff; --surface: #f4f7fc;
@@ -322,136 +322,130 @@ HTML_PAGE = """<!doctype html>
       --bg: #091412; --card: #10201d; --surface: #162b27;
       --border: #254640; --text: #ebfdf8; --muted: #94c4b8;
     }
-    body.compact { --pad: 13px; }
+    body.compact { --pad: 12px; }
     * { box-sizing: border-box; }
-    html, body { height: 100%; }
+    html, body { height: 100%; margin: 0; }
     body {
-      margin: 0;
-      min-height: 100vh;
+      min-height: 100dvh;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
-      background:
-        radial-gradient(1000px 260px at 50% 0px, color-mix(in srgb, var(--accent) 18%, transparent), transparent 72%),
-        var(--bg);
+      background: var(--bg);
       color: var(--text);
-      padding: 16px 20px 24px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
     }
 
-    /* Full edge-to-edge on Laptop, clean centered column on Phone */
     .wrap {
       width: 100%;
       flex: 1;
       display: flex;
       flex-direction: column;
+      gap: 10px;
       margin: 0 auto;
     }
-    body[data-layout="phone"] .wrap { max-width: 500px; }
+    body[data-layout="phone"] .wrap { max-width: 520px; }
     body[data-layout="laptop"] .wrap { max-width: 100%; }
 
     .header {
       display: flex; justify-content: space-between; align-items: center;
-      gap: 10px; margin-bottom: 12px; flex-wrap: wrap;
+      gap: 10px; flex-wrap: wrap;
     }
     .brand { display: flex; align-items: center; gap: 10px; }
     .logo {
-      width: 36px; height: 36px; border-radius: 12px;
+      width: 34px; height: 34px; border-radius: 10px;
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: var(--accent-ink); display: grid; place-items: center; font-weight: 900; font-size: 18px;
+      color: var(--accent-ink); display: grid; place-items: center; font-weight: 900; font-size: 17px;
     }
-    .title { margin: 0; font-size: 22px; font-weight: 850; letter-spacing: -0.03em; }
+    .title { margin: 0; font-size: 21px; font-weight: 850; letter-spacing: -0.03em; }
+    .controls-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .seg { display: inline-flex; background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 3px; gap: 2px; }
-    .seg button { background: transparent; border: none; color: var(--muted); padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .seg button { background: transparent; border: none; color: var(--muted); padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; }
     .seg button.active { background: var(--surface); color: var(--text); }
-    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-    .topbar-right { display: flex; gap: 8px; }
 
-    /* Side-to-side full height grid in Laptop mode */
     .main-grid {
       display: grid;
       grid-template-columns: 1fr;
-      gap: 16px;
+      gap: 12px;
       flex: 1;
+      min-height: 0;
     }
     body[data-layout="laptop"] .main-grid {
-      grid-template-columns: 1.08fr 1fr;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
       align-items: stretch;
     }
 
     .box, .card {
       background: var(--card); border: 1px solid var(--border);
       border-radius: var(--radius); padding: var(--pad);
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
-      display: flex; flex-direction: column;
+      display: flex; flex-direction: column; min-height: 0;
     }
 
-    /* Wide rectangle dropzone with embedded live camera */
     .stage {
-      position: relative; width: 100%; min-height: 220px; flex: 1;
+      position: relative; width: 100%; flex: 1; min-height: 240px;
       border: 2px dashed color-mix(in srgb, var(--accent) 60%, var(--border));
       border-radius: calc(var(--radius) - 4px); background: var(--surface);
       overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      text-align: center; padding: 20px; margin-bottom: 12px; cursor: pointer;
+      text-align: center; padding: 18px; margin-bottom: 10px; cursor: pointer;
     }
     body[data-layout="phone"] .stage { min-height: 190px; max-height: 260px; }
     .stage.drag { border-color: var(--accent); }
-    .stage.live { cursor: default; padding: 0; border-style: solid; border-color: var(--accent); min-height: 320px; }
+    .stage.live { cursor: default; padding: 0; border-style: solid; border-color: var(--accent); }
     .stage video, .stage img.stage-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
     .stage.live video { display: block; }
     .stage.has-photo img.stage-photo { display: block; }
     .stage-overlay { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; }
     .stage.live .stage-placeholder { display: none; }
-    .stage.has-photo .stage-placeholder { background: rgba(7, 10, 16, 0.72); padding: 10px 14px; border-radius: 14px; backdrop-filter: blur(6px); }
+    .stage.has-photo .stage-placeholder { background: rgba(7, 10, 16, 0.72); padding: 10px 14px; border-radius: 12px; backdrop-filter: blur(6px); }
     .cam-controls { display: none; position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 3; justify-content: center; gap: 8px; }
     .stage.live .cam-controls { display: flex; }
-    .drop-title { font-size: 19px; font-weight: 800; }
+    .drop-title { font-size: 18px; font-weight: 800; }
     .drop-sub { font-size: 13px; color: var(--muted); }
 
     input[type="text"], input[type="color"], select, button {
-      font-family: inherit; font-size: 14px; border-radius: calc(var(--radius) - 8px);
-      border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 10px 13px; outline: none;
+      font-family: inherit; font-size: 13.5px; border-radius: calc(var(--radius) - 6px);
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 9px 12px; outline: none;
     }
     input[type="text"]:focus, select:focus { border-color: var(--accent); }
-    .item-input { width: 100%; margin-bottom: 10px; }
-    .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    .item-input { width: 100%; margin-bottom: 8px; }
+    .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
     button { cursor: pointer; font-weight: 700; }
     button:hover { border-color: var(--accent); }
     .btn-cam { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
     .cta {
-      width: 100%; padding: 13px 18px; font-size: 16px; font-weight: 850; border: none;
-      border-radius: calc(var(--radius) - 6px);
+      width: 100%; padding: 12px 16px; font-size: 15.5px; font-weight: 850; border: none;
+      border-radius: calc(var(--radius) - 5px);
       background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink);
     }
-    .cam-controls .cta { width: auto; padding: 9px 18px; font-size: 14px; }
-    .status { font-size: 13px; color: var(--muted); }
-    .price-hero { font-size: 26px; font-weight: 850; margin: 6px 0; color: var(--accent); }
-    .para { font-size: 14px; line-height: 1.55; margin: 8px 0 12px; color: var(--text); }
-    .chips-info { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
-    .info-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+    .cam-controls .cta { width: auto; padding: 8px 16px; font-size: 13.5px; }
+    .status { font-size: 12.5px; color: var(--muted); }
+    .price-hero { font-size: 24px; font-weight: 850; margin: 6px 0; color: var(--accent); }
+    .para { font-size: 13.5px; line-height: 1.5; margin: 6px 0 10px; color: var(--text); }
+    .chips-info { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
+    .info-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; font-size: 12px; }
     .alt-box {
       background: color-mix(in srgb, var(--accent) 10%, var(--surface));
       border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-      border-radius: 12px; padding: 11px 13px; margin-bottom: 12px;
+      border-radius: 10px; padding: 10px 12px; margin-bottom: 10px;
       display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
     }
-    .store-list { list-style: none; padding: 0; margin: 10px 0 12px; display: grid; gap: 8px; }
+    .store-list { list-style: none; padding: 0; margin: 8px 0 10px; display: grid; gap: 7px; }
     .store-item {
       display: flex; justify-content: space-between; align-items: center; gap: 10px;
-      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 13px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
     }
     a { color: var(--accent); text-decoration: none; font-weight: 700; }
     a:hover { text-decoration: underline; }
-    .meta-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
-    .custom-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 12px 0; }
-    .custom-field { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 11px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
+    .meta-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
+    .custom-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0; }
+    .custom-field { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; }
     .action-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
     .empty-result {
       flex: 1; display: flex; align-items: center; justify-content: center;
-      text-align: center; color: var(--muted); font-size: 14px;
-      border: 1px dashed var(--border); border-radius: 14px; padding: 24px;
+      text-align: center; color: var(--muted); font-size: 13.5px;
+      border: 1px dashed var(--border); border-radius: 12px; padding: 20px;
     }
-    @media (max-width: 720px) {
-      body { padding: 14px 12px 24px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    @media (max-width: 760px) {
       body[data-layout="laptop"] .main-grid { grid-template-columns: 1fr; }
       .custom-grid, .chips-info { grid-template-columns: 1fr; }
     }
@@ -461,21 +455,19 @@ HTML_PAGE = """<!doctype html>
   <div class="wrap">
     <div class="header">
       <div class="brand"><div class="logo">P</div><h1 class="title">PriceSnap</h1></div>
-      <div class="seg" role="group" aria-label="View mode">
-        <button id="modePhone" onclick="setLayout('phone')">Phone</button>
-        <button id="modeLaptop" class="active" onclick="setLayout('laptop')">Laptop</button>
-      </div>
-    </div>
-
-    <div class="topbar">
-      <select id="currency" aria-label="Currency">
-        <option value="AUD">Auto Currency (AUD)</option>
-        <option value="AUD">AUD</option>
-        <option value="USD">USD</option>
-      </select>
-      <div class="topbar-right">
-        <button onclick="openView('customize')">Customize</button>
-        <button id="histBtn" onclick="openView('history')">History (0)</button>
+      <div class="controls-row">
+        <select id="currency" aria-label="Currency">
+          <option value="AUD">Auto Currency (AUD)</option>
+          <option value="AUD">AUD</option>
+          <option value="USD">USD</option>
+        </select>
+        <div class="seg" role="group" aria-label="View mode">
+          <button id="modePhone" onclick="setLayout('phone')">Phone</button>
+          <button id="modeLaptop" class="active" onclick="setLayout('laptop')">Laptop</button>
+        </div>
+        <button type="button" onclick="toggleFullscreen()">Fullscreen</button>
+        <button type="button" onclick="openView('customize')">Customize</button>
+        <button type="button" id="histBtn" onclick="openView('history')">History (0)</button>
       </div>
     </div>
 
@@ -506,19 +498,19 @@ HTML_PAGE = """<!doctype html>
         </div>
 
         <button type="button" class="cta" onclick="snapAndCheck()">Snap &amp; Check</button>
-        <div id="status" class="status" style="margin-top:8px"></div>
+        <div id="status" class="status" style="margin-top:6px"></div>
 
         <div class="meta-bar">
           <span id="locText">Pemulwuy NSW (default)</span>
           <span>
-            <select id="category" style="padding:6px 10px;font-size:13px">
+            <select id="category" style="padding:5px 9px;font-size:12.5px">
               <option value="general">Auto Hub</option>
               <option value="pharmacy">Pharmacy</option>
               <option value="gunpla">Gunpla</option>
               <option value="electronics">Electronics</option>
               <option value="tech">Tech</option>
             </select>
-            <button type="button" style="padding:6px 10px;font-size:13px" onclick="requestGPS(true)">GPS</button>
+            <button type="button" style="padding:5px 9px;font-size:12.5px" onclick="requestGPS(true)">GPS</button>
           </span>
         </div>
       </div>
@@ -546,8 +538,8 @@ HTML_PAGE = """<!doctype html>
         <button onclick="openView('scan')">Done</button>
       </div>
       <div class="custom-grid">
-        <div class="custom-field"><span>Accent Color</span><input id="accentPicker" type="color" value="#38bdf8" onchange="setAccent(this.value)" style="padding:2px;width:48px;height:34px"></div>
-        <div class="custom-field"><span>Corners</span><input id="radiusRange" type="range" min="10" max="28" value="20" oninput="setRadius(this.value)"></div>
+        <div class="custom-field"><span>Accent Color</span><input id="accentPicker" type="color" value="#38bdf8" onchange="setAccent(this.value)" style="padding:2px;width:44px;height:30px"></div>
+        <div class="custom-field"><span>Corners</span><input id="radiusRange" type="range" min="10" max="28" value="16" oninput="setRadius(this.value)"></div>
         <label class="custom-field"><span>Compact Cards</span><input id="compactToggle" type="checkbox" onchange="setCompact(this.checked)"></label>
         <label class="custom-field"><span>Show Store Distances</span><input id="distToggle" type="checkbox" checked onchange="setShowDist(this.checked)"></label>
       </div>
@@ -566,6 +558,14 @@ HTML_PAGE = """<!doctype html>
     let historyItems = JSON.parse(localStorage.getItem('ps_hist') || '[]');
     let savedItems = JSON.parse(localStorage.getItem('ps_saved') || '[]');
     let showDistances = JSON.parse(localStorage.getItem('ps_dist') ?? 'true');
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    }
 
     function setLayout(mode) {
       document.body.setAttribute('data-layout', mode);
@@ -588,11 +588,11 @@ HTML_PAGE = """<!doctype html>
       localStorage.setItem('ps_dist', JSON.stringify(showDistances));
       if (lastResult) finishResult(lastResult.data, lastResult.offerAI, true);
     }
-    function resetCustom() { setTheme('obsidian'); setAccent('#38bdf8'); setRadius(20); setCompact(false); setShowDist(true); setLayout('laptop'); }
+    function resetCustom() { setTheme('obsidian'); setAccent('#38bdf8'); setRadius(16); setCompact(false); setShowDist(true); setLayout('laptop'); }
 
     setTheme(localStorage.getItem('ps_theme') || 'obsidian');
     setAccent(localStorage.getItem('ps_accent') || '#38bdf8');
-    setRadius(localStorage.getItem('ps_radius') || '20');
+    setRadius(localStorage.getItem('ps_radius') || '16');
     setCompact(JSON.parse(localStorage.getItem('ps_compact') || 'false'));
     setShowDist(showDistances);
 
