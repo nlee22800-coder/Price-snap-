@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 from urllib.parse import quote_plus
 from flask import Flask, jsonify, render_template_string, request
@@ -19,27 +20,57 @@ _CACHE: dict[str, tuple[float, dict]] = {}
 DEFAULT_LOC = {"lat": -33.808, "lng": 150.916, "label": "Pemulwuy NSW (default)"}
 
 STORE_HUBS = {
-    "general": [
-        ("JB Hi-Fi Parramatta", -33.813, 151.003, "https://www.jbhifi.com.au/search?query={q}"),
-        ("Officeworks Lidcombe", -33.864, 151.044, "https://www.officeworks.com.au/shop/officedoods/search?q={q}"),
-        ("Amazon AU (Online)", None, None, "https://www.amazon.com.au/s?k={q}"),
+    "pharmacy": [
+        ("Chemist Warehouse Parramatta", -33.814, 151.004, "https://www.chemistwarehouse.com.au/search?searchtext={q}"),
+        ("Priceline Pharmacy Parramatta", -33.813, 151.002, "https://www.priceline.com.au/search?q={q}"),
+        ("Coles Supermarket (AU)", None, None, "https://www.coles.com.au/search?q={q}"),
+        ("Woolworths (AU)", None, None, "https://www.woolworths.com.au/shop/search/products?searchTerm={q}"),
     ],
     "gunpla": [
         ("Hobbyco Sydney CBD", -33.873, 151.207, "https://www.hobbyco.com.au/search?q={q}"),
-        ("Frontline Hobbies (Online/AU)", None, None, "https://www.frontlinehobbies.com.au/catalogsearch/result/?q={q}"),
-        ("Mecha Express (Online/AU)", None, None, "https://mechaexpress.com/search?q={q}"),
+        ("Frontline Hobbies (AU)", None, None, "https://www.frontlinehobbies.com.au/catalogsearch/result/?q={q}"),
+        ("Mecha Express (AU)", None, None, "https://mechaexpress.com/search?q={q}"),
+        ("Amazon AU (Online)", None, None, "https://www.amazon.com.au/s?k={q}"),
     ],
     "electronics": [
         ("Jaycar Parramatta", -33.812, 150.998, "https://www.jaycar.com.au/search?q={q}"),
-        ("Altronics (Online/AU)", None, None, "https://www.altronics.com.au/search/?q={q}"),
-        ("Core Electronics (Online/AU)", None, None, "https://core-electronics.com.au/catalogsearch/result/?q={q}"),
+        ("Core Electronics (AU)", None, None, "https://core-electronics.com.au/catalogsearch/result/?q={q}"),
+        ("Altronics (AU)", None, None, "https://www.altronics.com.au/search/?q={q}"),
+        ("AliExpress / eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
     ],
     "tech": [
         ("JB Hi-Fi Parramatta", -33.813, 151.003, "https://www.jbhifi.com.au/search?query={q}"),
-        ("Kmart / Big W Search", -33.815, 151.002, "https://www.google.com/search?tbm=shop&q={q}"),
+        ("Officeworks Lidcombe", -33.864, 151.044, "https://www.officeworks.com.au/shop/officeworks/search?q={q}"),
+        ("Amazon AU (Online)", None, None, "https://www.amazon.com.au/s?k={q}"),
+        ("eBay AU (Refurb/Used)", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
+    ],
+    "general": [
+        ("Google Shopping AU", None, None, "https://www.google.com/search?tbm=shop&q={q}"),
+        ("Amazon AU (Online)", None, None, "https://www.amazon.com.au/s?k={q}"),
         ("eBay AU (Online)", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
+        ("Kmart AU Search", None, None, "https://www.kmart.com.au/search/?text={q}"),
     ],
 }
+
+PHARMACY_RE = re.compile(r"\b(balm|paw\s*paw|lip|cream|lotion|sunscreen|pharmacy|vitamin|shampoo|soap|skincare|ozanic|lucas)\b", re.I)
+GUNPLA_RE = re.compile(r"\b(gundam|gunpla|bandai|hg|rg|mg|pg|model\s*kit|zaku|nippers)\b", re.I)
+ELEC_RE = re.compile(r"\b(esp32|esp8266|arduino|resistor|led|breadboard|sensor|buzzer|pcb|multimeter|solder)\b", re.I)
+TECH_RE = re.compile(r"\b(iphone|ipad|macbook|laptop|headphones|earbuds|monitor|ssd|keyboard|mouse|console|switch)\b", re.I)
+
+
+def detect_hub(text: str, category: str) -> str:
+    cat = (category or "general").strip().lower()
+    if cat in ("gunpla", "electronics", "tech", "pharmacy"):
+        return cat
+    if PHARMACY_RE.search(text):
+        return "pharmacy"
+    if GUNPLA_RE.search(text):
+        return "gunpla"
+    if ELEC_RE.search(text):
+        return "electronics"
+    if TECH_RE.search(text):
+        return "tech"
+    return "general"
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -51,10 +82,11 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return round(2 * r * math.asin(math.sqrt(a)), 1)
 
 
-def build_nearby_stores(query: str, category: str, custom_niche: str, lat: float, lng: float) -> list[dict]:
+def build_nearby_stores(query: str, category: str, custom_niche: str, lat: float, lng: float) -> tuple[str, list[dict]]:
     term = f"{query} {custom_niche}".strip() if custom_niche else query
+    hub_key = detect_hub(term, category)
     q = quote_plus(term)
-    hubs = STORE_HUBS.get(category, STORE_HUBS["general"])
+    hubs = STORE_HUBS.get(hub_key, STORE_HUBS["general"])
     rows = []
     for name, slat, slng, tpl in hubs:
         if slat is not None and slng is not None:
@@ -70,7 +102,30 @@ def build_nearby_stores(query: str, category: str, custom_niche: str, lat: float
             "maps_url": maps_url,
         })
     rows.sort(key=lambda x: (x["distance_km"] is None, x["distance_km"] or 999999))
-    return rows
+    return hub_key, rows
+
+
+def build_cheaper_alt(item_name: str, hub_key: str, currency: str, parsed: dict | None = None) -> dict:
+    parsed = parsed or {}
+    alt_name = (parsed.get("cheaper_alternative_name") or "").strip()
+    alt_price = parsed.get("cheaper_alternative_price")
+    if not alt_name:
+        defaults = {
+            "pharmacy": ("Generic / Store-brand equivalent", "usually 20–40% less"),
+            "gunpla": ("HG / Entry Grade kit or sale bundle", "often $15–$35 less"),
+            "electronics": ("Bulk breakout / clone module pack", "often 30–60% less"),
+            "tech": ("Refurbished / previous-gen model", "often 15–35% less"),
+            "general": ("Store-brand / value pack option", "check sale listings"),
+        }
+        alt_name, fallback_price = defaults.get(hub_key, defaults["general"])
+        if not alt_price:
+            alt_price = fallback_price
+    q = quote_plus(f"{alt_name} {currency}")
+    return {
+        "name": alt_name,
+        "price": alt_price,
+        "url": f"https://www.google.com/search?tbm=shop&q={q}",
+    }
 
 
 @lru_cache(maxsize=1)
@@ -96,18 +151,29 @@ def lookup():
         f"core|{category}|{custom_niche.lower()}|{text_query.lower()}|{currency}".encode()
     ).hexdigest()
     cached = _CACHE.get(cache_key)
-    stores = build_nearby_stores(text_query, category, custom_niche, lat, lng)
+    hub_key, stores = build_nearby_stores(text_query, category, custom_niche, lat, lng)
+    item_name = (cached[1].get("item_name") if cached else text_query)
 
     return jsonify({
         "mode": "core",
+        "currency": currency,
+        "hub": hub_key,
         "cached": bool(cached and (time.time() - cached[0]) < CACHE_TTL_SECONDS),
         "category": category,
         "custom_niche": custom_niche,
-        "item_name": (cached[1].get("item_name") if cached else text_query),
+        "item_name": item_name,
         "confidence": "Direct Links",
         "estimated_low": cached[1].get("estimated_low") if cached else None,
         "estimated_high": cached[1].get("estimated_high") if cached else None,
-        "notes": "Instant store & distance check ($0, no AI quota used).",
+        "summary_paragraph": (
+            cached[1].get("summary_paragraph")
+            if cached
+            else f"Routed {item_name} to {hub_key} stores sorted by distance from your GPS/default location. Tap AI Estimate for a rough price range, reliability check, and cheaper swap."
+        ),
+        "reliability": cached[1].get("reliability") if cached else "Check retailer reviews",
+        "stock_note": cached[1].get("stock_note") if cached else "Verify live shelf stock before heading out",
+        "buy_tip": cached[1].get("buy_tip") if cached else "Compare unit price/size across the top 2 stores",
+        "cheaper_alternative": build_cheaper_alt(item_name, hub_key, currency, cached[1] if cached else None),
         "nearby_stores": stores,
     })
 
@@ -136,18 +202,25 @@ def analyze():
     if cached and (time.time() - cached[0]) < CACHE_TTL_SECONDS:
         payload = dict(cached[1])
         payload["cached"] = True
-        payload["nearby_stores"] = build_nearby_stores(
+        hub_key, stores = build_nearby_stores(
             payload.get("item_name") or text_query or category, category, custom_niche, lat, lng
+        )
+        payload["hub"] = hub_key
+        payload["nearby_stores"] = stores
+        payload["cheaper_alternative"] = build_cheaper_alt(
+            payload.get("item_name") or text_query, hub_key, currency, payload
         )
         return jsonify(payload)
 
     fallback_q = text_query or f"{category} item"
-    nearby = build_nearby_stores(fallback_q, category, custom_niche, lat, lng)
+    hub_key, nearby = build_nearby_stores(fallback_q, category, custom_niche, lat, lng)
 
     prompt = (
-        f"PriceSnap fast check. Category: {category}. Niche: {custom_niche or 'none'}. "
+        f"PriceSnap check. Category: {category}. Hub: {hub_key}. Niche: {custom_niche or 'none'}. "
         f"Currency: {currency}. Item: {text_query or '(photo attached)'}. "
-        "Return strict JSON: item_name, confidence, estimated_low, estimated_high, notes."
+        "Return strict JSON with keys: item_name, confidence, estimated_low, estimated_high, "
+        "summary_paragraph (2-3 sentences on price, value, and condition), reliability, stock_note, "
+        "buy_tip, cheaper_alternative_name, cheaper_alternative_price."
     )
     contents: list = [prompt]
     if image_b64:
@@ -157,7 +230,7 @@ def analyze():
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
         tools=[types.Tool(google_search=types.GoogleSearch())] if enable_search else None,
-        max_output_tokens=320,
+        max_output_tokens=520,
     )
 
     try:
@@ -169,22 +242,37 @@ def analyze():
         return jsonify({
             "quota_limited": is_quota,
             "cached": False,
+            "currency": currency,
+            "hub": hub_key,
             "item_name": text_query or "Photo scan (quota paused)",
             "confidence": "Fallback",
-            "notes": "Quota hit — use the closest store links below right now.",
+            "summary_paragraph": "AI quota paused right now, so here are the matching stores for this item type plus a cheaper swap to check.",
+            "reliability": "Check recent buyer reviews",
+            "stock_note": "Use the store links below to check availability",
+            "buy_tip": "Compare unit size before buying",
+            "cheaper_alternative": build_cheaper_alt(fallback_q, hub_key, currency),
             "nearby_stores": nearby,
         }), 200 if is_quota else 502
 
+    item_name = parsed.get("item_name") or fallback_q
     result = {
         "quota_limited": False,
         "cached": False,
+        "currency": currency,
+        "hub": hub_key,
         "category": category,
         "custom_niche": custom_niche,
-        "item_name": parsed.get("item_name") or fallback_q,
+        "item_name": item_name,
         "confidence": parsed.get("confidence") or "Medium",
         "estimated_low": parsed.get("estimated_low"),
         "estimated_high": parsed.get("estimated_high"),
-        "notes": parsed.get("notes") or "",
+        "summary_paragraph": parsed.get("summary_paragraph") or "",
+        "reliability": parsed.get("reliability") or "Standard",
+        "stock_note": parsed.get("stock_note") or "Check local stock",
+        "buy_tip": parsed.get("buy_tip") or "",
+        "cheaper_alternative_name": parsed.get("cheaper_alternative_name") or "",
+        "cheaper_alternative_price": parsed.get("cheaper_alternative_price") or "",
+        "cheaper_alternative": build_cheaper_alt(item_name, hub_key, currency, parsed),
         "nearby_stores": nearby,
     }
     _CACHE[cache_key] = (time.time(), result)
@@ -209,255 +297,114 @@ HTML_PAGE = """<!doctype html>
       --muted: #8ea1c0;
       --radius: 20px;
       --pad: 18px;
-      --maxw: 490px;
+      --maxw: 470px;
     }
-    body[data-layout="laptop"] {
-      --maxw: 920px;
-      --pad: 22px;
-    }
+    body[data-layout="laptop"] { --maxw: 940px; --pad: 22px; }
     body[data-theme="daylight"] {
-      --bg: #edf2f8;
-      --card: #ffffff;
-      --surface: #f4f7fc;
-      --border: #d5dfec;
-      --text: #0f172a;
-      --muted: #5a6980;
+      --bg: #edf2f8; --card: #ffffff; --surface: #f4f7fc;
+      --border: #d5dfec; --text: #0f172a; --muted: #5a6980;
     }
     body[data-theme="amber"] {
-      --bg: #120e0a;
-      --card: #1b1510;
-      --surface: #251d16;
-      --border: #3c2f23;
-      --text: #fbf6ef;
-      --muted: #c2b19b;
+      --bg: #120e0a; --card: #1b1510; --surface: #251d16;
+      --border: #3c2f23; --text: #fbf6ef; --muted: #c2b19b;
     }
     body[data-theme="mint"] {
-      --bg: #091412;
-      --card: #10201d;
-      --surface: #162b27;
-      --border: #254640;
-      --text: #ebfdf8;
-      --muted: #94c4b8;
+      --bg: #091412; --card: #10201d; --surface: #162b27;
+      --border: #254640; --text: #ebfdf8; --muted: #94c4b8;
     }
     body.compact { --pad: 13px; }
     * { box-sizing: border-box; }
     body {
-      margin: 0;
-      min-height: 100vh;
+      margin: 0; min-height: 100vh;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
       background:
         radial-gradient(640px 320px at 20% -80px, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
         radial-gradient(520px 280px at 85% -60px, color-mix(in srgb, var(--accent-2) 20%, transparent), transparent 70%),
         var(--bg);
-      color: var(--text);
-      padding: 18px 14px 56px;
+      color: var(--text); padding: 18px 14px 56px;
     }
     .wrap { max-width: var(--maxw); margin: 0 auto; transition: max-width 0.2s ease; }
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
     .brand { display: flex; align-items: center; gap: 10px; }
     .logo {
       width: 36px; height: 36px; border-radius: 12px;
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: var(--accent-ink); display: grid; place-items: center;
-      font-weight: 900; font-size: 18px;
-      box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 32%, transparent);
+      color: var(--accent-ink); display: grid; place-items: center; font-weight: 900; font-size: 18px;
     }
     .title { margin: 0; font-size: 22px; font-weight: 850; letter-spacing: -0.03em; }
-    .seg {
-      display: inline-flex;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 3px;
-      gap: 2px;
-    }
-    .seg button {
-      background: transparent;
-      border: none;
-      color: var(--muted);
-      padding: 6px 11px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .seg button.active {
-      background: var(--surface);
-      color: var(--text);
-    }
-    .topbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 12px;
-    }
+    .seg { display: inline-flex; background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 3px; gap: 2px; }
+    .seg button { background: transparent; border: none; color: var(--muted); padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .seg button.active { background: var(--surface); color: var(--text); }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
     .topbar-right { display: flex; gap: 8px; }
-    .box {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: var(--pad);
+    .box, .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: var(--pad);
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
     }
-    .grid-main {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 14px;
+    .grid-main { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    body[data-layout="laptop"] .grid-main { grid-template-columns: 1fr 1.05fr; align-items: start; }
+    .stage {
+      position: relative; width: 100%; aspect-ratio: 1 / 1.06; min-height: 290px;
+      border: 2px dashed color-mix(in srgb, var(--accent) 60%, var(--border));
+      border-radius: calc(var(--radius) - 4px); background: var(--surface);
+      overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 20px; margin-bottom: 12px; cursor: pointer;
     }
-    body[data-layout="laptop"] .grid-main {
-      grid-template-columns: 1.05fr 1fr;
-      align-items: start;
-    }
-    .dropzone {
-      border: 2px dashed color-mix(in srgb, var(--accent) 65%, var(--border));
-      border-radius: calc(var(--radius) - 4px);
-      background: var(--surface);
-      padding: 34px 16px;
-      text-align: center;
-      cursor: pointer;
-      margin-bottom: 12px;
-      transition: border-color 0.15s ease, transform 0.15s ease;
-    }
-    .dropzone.drag { border-color: var(--accent); transform: translateY(-1px); }
-    .drop-title { font-size: 18px; font-weight: 800; margin-bottom: 4px; }
+    body[data-layout="laptop"] .stage { aspect-ratio: 4 / 3.3; }
+    .stage.drag { border-color: var(--accent); }
+    .stage.live { cursor: default; padding: 0; border-style: solid; border-color: var(--accent); }
+    .stage video, .stage img.stage-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+    .stage.live video { display: block; }
+    .stage.has-photo img.stage-photo { display: block; }
+    .stage-overlay { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .stage.live .stage-placeholder { display: none; }
+    .stage.has-photo .stage-placeholder { background: rgba(7, 10, 16, 0.72); padding: 10px 14px; border-radius: 14px; backdrop-filter: blur(6px); }
+    .cam-controls { display: none; position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 3; justify-content: center; gap: 8px; }
+    .stage.live .cam-controls { display: flex; }
+    .drop-title { font-size: 18px; font-weight: 800; }
     .drop-sub { font-size: 13px; color: var(--muted); }
     input[type="text"], input[type="color"], select, button {
-      font-family: inherit;
-      font-size: 14.5px;
-      border-radius: calc(var(--radius) - 7px);
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      padding: 11px 13px;
-      outline: none;
+      font-family: inherit; font-size: 14px; border-radius: calc(var(--radius) - 8px);
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 10px 13px; outline: none;
     }
     input[type="text"]:focus, select:focus { border-color: var(--accent); }
     .item-input { width: 100%; margin-bottom: 10px; }
-    .row-3 {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 10px;
-    }
+    .action-strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .action-strip button { flex: 0 0 auto; padding: 9px 14px; }
     button { cursor: pointer; font-weight: 700; }
     button:hover { border-color: var(--accent); }
-    .btn-cam {
-      background: color-mix(in srgb, var(--accent) 18%, var(--surface));
-      border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-    }
-    .preview-wrap {
-      display: none;
-      position: relative;
-      width: 82px;
-      height: 82px;
-      margin-bottom: 10px;
-    }
-    .preview-wrap img {
-      width: 100%; height: 100%; object-fit: cover;
-      border-radius: 12px; border: 1px solid var(--border);
-    }
-    .preview-x {
-      position: absolute; top: -7px; right: -7px;
-      width: 24px; height: 24px; padding: 0; border-radius: 999px;
-      background: var(--card); color: var(--text);
-      border: 1px solid var(--accent); font-size: 13px;
-    }
+    .btn-cam { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
     .cta {
-      width: 100%;
-      padding: 15px;
-      font-size: 17px;
-      font-weight: 850;
-      border: none;
-      border-radius: calc(var(--radius) - 4px);
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: var(--accent-ink);
-      box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 28%, transparent);
+      display: inline-flex; align-items: center; justify-content: center; padding: 11px 22px;
+      font-size: 15px; font-weight: 850; border: none; border-radius: 999px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink);
     }
-    .cta:hover { filter: brightness(1.06); }
-    .status { margin-top: 10px; font-size: 13px; color: var(--muted); }
-    .card {
-      margin-top: 14px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: var(--pad);
+    .submit-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .status { font-size: 13px; color: var(--muted); }
+    .price-hero { font-size: 24px; font-weight: 850; margin: 6px 0; color: var(--accent); }
+    .para { font-size: 14px; line-height: 1.55; margin: 8px 0 12px; color: var(--text); }
+    .chips-info { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+    .info-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+    .alt-box {
+      background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+      border-radius: 12px; padding: 11px 13px; margin-bottom: 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
     }
-    body[data-layout="laptop"] .card-side { margin-top: 0; }
-    .store-list { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
+    .store-list { list-style: none; padding: 0; margin: 10px 0 12px; display: grid; gap: 8px; }
     .store-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 13px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 13px;
     }
     a { color: var(--accent); text-decoration: none; font-weight: 700; }
     a:hover { text-decoration: underline; }
-    .meta-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-top: 12px;
-      font-size: 12.5px;
-      color: var(--muted);
-    }
-    .custom-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-      margin: 12px 0;
-    }
-    .custom-field {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 11px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      font-size: 13px;
-    }
-    .cam-modal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.82);
-      z-index: 50;
-      place-items: center;
-      padding: 16px;
-    }
-    .cam-modal.open { display: grid; }
-    .cam-sheet {
-      width: 100%;
-      max-width: 500px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 16px;
-    }
-    .cam-sheet video {
-      width: 100%;
-      border-radius: 14px;
-      background: #000;
-      max-height: 62vh;
-      object-fit: cover;
-    }
+    .meta-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+    .custom-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 12px 0; }
+    .custom-field { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 11px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
+    .row-3 { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
     @media (max-width: 640px) {
-      .custom-grid { grid-template-columns: 1fr; }
+      .custom-grid, .chips-info { grid-template-columns: 1fr; }
       body[data-layout="laptop"] .grid-main { grid-template-columns: 1fr; }
     }
   </style>
@@ -465,10 +412,7 @@ HTML_PAGE = """<!doctype html>
 <body data-theme="obsidian" data-layout="phone">
   <div class="wrap">
     <div class="header">
-      <div class="brand">
-        <div class="logo">P</div>
-        <h1 class="title">PriceSnap</h1>
-      </div>
+      <div class="brand"><div class="logo">P</div><h1 class="title">PriceSnap</h1></div>
       <div class="seg" role="group" aria-label="View mode">
         <button id="modePhone" class="active" onclick="setLayout('phone')">Phone</button>
         <button id="modeLaptop" onclick="setLayout('laptop')">Laptop</button>
@@ -489,97 +433,80 @@ HTML_PAGE = """<!doctype html>
 
     <div id="view-scan" class="grid-main">
       <div class="box">
-        <div id="dropzone" class="dropzone" onclick="pickUpload()">
-          <div class="drop-title">Drag &amp; Drop Any Photo</div>
-          <div class="drop-sub">Tap to upload or use Live Camera</div>
+        <div id="stage" class="stage" onclick="onStageClick()">
+          <video id="camVideo" autoplay playsinline muted></video>
+          <img id="stagePhoto" class="stage-photo" alt="Selected item">
+          <div class="stage-overlay stage-placeholder">
+            <div class="drop-title" id="stageTitle">Drag &amp; Drop Photo</div>
+            <div class="drop-sub" id="stageSub">Tap to upload or open Camera inside the box</div>
+          </div>
+          <div class="cam-controls" onclick="event.stopPropagation()">
+            <button type="button" class="cta" onclick="captureFrame()">Snap</button>
+            <button type="button" onclick="switchFacing()">Flip</button>
+            <button type="button" onclick="closeCamera()">Close</button>
+          </div>
         </div>
+
         <input id="photoUpload" type="file" accept="image/*" style="display:none" onchange="handleFile(this.files[0], 'upload')">
         <input id="photoCamera" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleFile(this.files[0], 'camera')">
+        <input id="query" class="item-input" type="text" placeholder="Item name (e.g., Ozanic Paw Paw Balm 25g, RG Nu Gundam)...">
 
-        <input id="query" class="item-input" type="text" placeholder="Item name (e.g., RG Nu Gundam, ESP32, iPhone)...">
-
-        <div class="row-3">
+        <div class="action-strip">
           <button type="button" class="btn-cam" onclick="openCamera()">Camera</button>
           <button type="button" onclick="pickUpload()">Upload</button>
           <button type="button" onclick="clearAll()">Clear</button>
         </div>
 
-        <div id="status" class="status"></div>
-
-        <div id="previewWrap" class="preview-wrap">
-          <img id="previewImg" alt="Selected item">
-          <button type="button" class="preview-x" onclick="clearPhoto()" title="Remove photo">×</button>
+        <div class="submit-row">
+          <button type="button" class="cta" onclick="snapAndCheck()">Snap &amp; Check</button>
+          <span id="status" class="status"></span>
         </div>
-
-        <button type="button" class="cta" onclick="snapAndCheck()">Snap &amp; Check</button>
 
         <div class="meta-bar">
           <span id="locText">Pemulwuy NSW (default)</span>
           <span>
             <select id="category" style="padding:6px 10px;font-size:13px">
-              <option value="general">General</option>
+              <option value="general">Auto Hub</option>
+              <option value="pharmacy">Pharmacy</option>
               <option value="gunpla">Gunpla</option>
               <option value="electronics">Electronics</option>
               <option value="tech">Tech</option>
             </select>
-            <button type="button" style="padding:6px 10px;font-size:13px" onclick="requestGPS()">GPS</button>
+            <button type="button" style="padding:6px 10px;font-size:13px" onclick="requestGPS(true)">GPS</button>
           </span>
         </div>
       </div>
 
-      <div id="result" class="card card-side">
-        <div class="status" style="margin:0">Results &amp; closest AU stores appear here.</div>
+      <div id="result" class="card">
+        <div class="status">Results, rough price, cheaper alternative &amp; matching stores appear here.</div>
       </div>
     </div>
 
     <div id="view-history" class="box" style="display:none">
-      <div class="topbar"><strong>History</strong><button onclick="openView('scan')">Back to Scan</button></div>
+      <div class="topbar"><strong>History</strong><button onclick="openView('scan')">Back</button></div>
       <div id="historyList" class="status">No scans yet.</div>
     </div>
 
     <div id="view-customize" class="box" style="display:none">
-      <div class="topbar"><strong>Customize Studio</strong><button onclick="openView('scan')">Back to Scan</button></div>
+      <div class="topbar"><strong>Customize Studio</strong><button onclick="openView('scan')">Back</button></div>
       <div class="row-3">
         <button onclick="setTheme('obsidian')">Obsidian</button>
         <button onclick="setTheme('daylight')">Daylight</button>
         <button onclick="setTheme('amber')">Amber</button>
+        <button onclick="setTheme('mint')">Mint</button>
       </div>
       <div class="custom-grid">
-        <div class="custom-field">
-          <span>Accent Color</span>
-          <input id="accentPicker" type="color" value="#38bdf8" onchange="setAccent(this.value)" style="padding:2px;width:48px;height:34px">
-        </div>
-        <div class="custom-field">
-          <span>Corners</span>
-          <input id="radiusRange" type="range" min="10" max="28" value="20" oninput="setRadius(this.value)">
-        </div>
-        <label class="custom-field">
-          <span>Compact Cards</span>
-          <input id="compactToggle" type="checkbox" onchange="setCompact(this.checked)">
-        </label>
-        <label class="custom-field">
-          <span>Show Store Distances</span>
-          <input id="distToggle" type="checkbox" checked onchange="setShowDist(this.checked)">
-        </label>
+        <div class="custom-field"><span>Accent Color</span><input id="accentPicker" type="color" value="#38bdf8" onchange="setAccent(this.value)" style="padding:2px;width:48px;height:34px"></div>
+        <div class="custom-field"><span>Corners</span><input id="radiusRange" type="range" min="10" max="28" value="20" oninput="setRadius(this.value)"></div>
+        <label class="custom-field"><span>Compact Cards</span><input id="compactToggle" type="checkbox" onchange="setCompact(this.checked)"></label>
+        <label class="custom-field"><span>Show Store Distances</span><input id="distToggle" type="checkbox" checked onchange="setShowDist(this.checked)"></label>
       </div>
       <div class="row-3">
-        <button onclick="setTheme('mint')">Mint</button>
         <button onclick="resetCustom()">Reset Defaults</button>
         <button onclick="openView('scan')">Done</button>
       </div>
       <input id="customNiche" class="item-input" type="text" placeholder="Optional niche tag (e.g., RG, ESP32)">
       <label class="status"><input type="checkbox" id="enableSearch"> Enable Live Web Check on AI backup</label>
-    </div>
-  </div>
-
-  <div id="camModal" class="cam-modal" aria-hidden="true">
-    <div class="cam-sheet">
-      <div class="topbar"><strong>Live Camera</strong><button type="button" onclick="closeCamera()">Close</button></div>
-      <video id="camVideo" autoplay playsinline muted></video>
-      <div class="row-3" style="margin-top:12px;margin-bottom:0">
-        <button type="button" class="cta" onclick="captureFrame()" style="grid-column:span 2;padding:12px">Capture Photo</button>
-        <button type="button" onclick="switchFacing()">Flip</button>
-      </div>
     </div>
   </div>
 
@@ -591,6 +518,7 @@ HTML_PAGE = """<!doctype html>
     let camStream = null;
     let facingMode = 'environment';
     let historyItems = JSON.parse(localStorage.getItem('ps_hist') || '[]');
+    let savedItems = JSON.parse(localStorage.getItem('ps_saved') || '[]');
     let showDistances = JSON.parse(localStorage.getItem('ps_dist') ?? 'true');
 
     function setLayout(mode) {
@@ -601,39 +529,19 @@ HTML_PAGE = """<!doctype html>
     }
     setLayout(localStorage.getItem('ps_layout') || 'phone');
 
-    function updateHistCount() {
-      document.getElementById('histBtn').textContent = `History (${historyItems.length})`;
-    }
+    function updateHistCount() { document.getElementById('histBtn').textContent = `History (${historyItems.length})`; }
     updateHistCount();
 
-    function setTheme(t) {
-      document.body.setAttribute('data-theme', t);
-      localStorage.setItem('ps_theme', t);
-    }
-    function setAccent(hex) {
-      document.documentElement.style.setProperty('--accent', hex);
-      document.getElementById('accentPicker').value = hex;
-      localStorage.setItem('ps_accent', hex);
-    }
-    function setRadius(px) {
-      document.documentElement.style.setProperty('--radius', `${px}px`);
-      document.getElementById('radiusRange').value = px;
-      localStorage.setItem('ps_radius', px);
-    }
-    function setCompact(on) {
-      document.body.classList.toggle('compact', !!on);
-      document.getElementById('compactToggle').checked = !!on;
-      localStorage.setItem('ps_compact', JSON.stringify(!!on));
-    }
+    function setTheme(t) { document.body.setAttribute('data-theme', t); localStorage.setItem('ps_theme', t); }
+    function setAccent(hex) { document.documentElement.style.setProperty('--accent', hex); document.getElementById('accentPicker').value = hex; localStorage.setItem('ps_accent', hex); }
+    function setRadius(px) { document.documentElement.style.setProperty('--radius', `${px}px`); document.getElementById('radiusRange').value = px; localStorage.setItem('ps_radius', px); }
+    function setCompact(on) { document.body.classList.toggle('compact', !!on); document.getElementById('compactToggle').checked = !!on; localStorage.setItem('ps_compact', JSON.stringify(!!on)); }
     function setShowDist(on) {
-      showDistances = !!on;
-      document.getElementById('distToggle').checked = showDistances;
+      showDistances = !!on; document.getElementById('distToggle').checked = showDistances;
       localStorage.setItem('ps_dist', JSON.stringify(showDistances));
       if (lastResult) finishResult(lastResult.data, lastResult.offerAI, true);
     }
-    function resetCustom() {
-      setTheme('obsidian'); setAccent('#38bdf8'); setRadius(20); setCompact(false); setShowDist(true); setLayout('phone');
-    }
+    function resetCustom() { setTheme('obsidian'); setAccent('#38bdf8'); setRadius(20); setCompact(false); setShowDist(true); setLayout('phone'); }
 
     setTheme(localStorage.getItem('ps_theme') || 'obsidian');
     setAccent(localStorage.getItem('ps_accent') || '#38bdf8');
@@ -642,100 +550,83 @@ HTML_PAGE = """<!doctype html>
     setShowDist(showDistances);
 
     function openView(v) {
+      if (v !== 'scan') stopCameraStream();
       document.getElementById('view-scan').style.display = v === 'scan' ? 'grid' : 'none';
       document.getElementById('view-history').style.display = v === 'history' ? 'block' : 'none';
       document.getElementById('view-customize').style.display = v === 'customize' ? 'block' : 'none';
       if (v === 'history') renderHistory();
     }
 
-    function pickUpload() {
-      photoSource = 'upload';
-      const el = document.getElementById('photoUpload');
-      el.value = '';
-      el.click();
-    }
+    function onStageClick() { if (!document.getElementById('stage').classList.contains('live')) pickUpload(); }
+    function pickUpload() { closeCamera(); photoSource = 'upload'; const el = document.getElementById('photoUpload'); el.value = ''; el.click(); }
 
     async function openCamera() {
       photoSource = 'camera';
+      const stage = document.getElementById('stage');
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         try {
           stopCameraStream();
           camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio: false });
           document.getElementById('camVideo').srcObject = camStream;
-          document.getElementById('camModal').classList.add('open');
+          stage.classList.remove('has-photo'); stage.classList.add('live');
+          document.getElementById('status').textContent = 'Live camera active';
           return;
         } catch (_) {}
       }
-      const el = document.getElementById('photoCamera');
-      el.value = '';
-      el.click();
+      const el = document.getElementById('photoCamera'); el.value = ''; el.click();
     }
 
-    function switchFacing() {
-      facingMode = facingMode === 'environment' ? 'user' : 'environment';
-      openCamera();
-    }
-
-    function stopCameraStream() {
-      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
-    }
-
-    function closeCamera() {
-      stopCameraStream();
-      document.getElementById('camModal').classList.remove('open');
-    }
+    function switchFacing() { facingMode = facingMode === 'environment' ? 'user' : 'environment'; openCamera(); }
+    function stopCameraStream() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
+    function closeCamera() { stopCameraStream(); document.getElementById('stage').classList.remove('live'); }
 
     function captureFrame() {
       const video = document.getElementById('camVideo');
       const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth || 800;
-      canvas.height = video.videoHeight || 600;
+      canvas.width = video.videoWidth || 800; canvas.height = video.videoHeight || 600;
       canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
       canvas.toBlob(blob => {
         if (!blob) return;
         const file = new File([blob], `snap-${Date.now()}.jpg`, { type: 'image/jpeg' });
-        handleFile(file, 'camera');
-        closeCamera();
+        closeCamera(); handleFile(file, 'camera');
       }, 'image/jpeg', 0.85);
     }
 
     function handleFile(file, src = 'upload') {
       if (!file) return;
-      currentFile = file;
-      photoSource = src;
-      document.getElementById('previewImg').src = URL.createObjectURL(file);
-      document.getElementById('previewWrap').style.display = 'block';
-      document.getElementById('status').textContent = src === 'camera' ? `Camera: ${file.name}` : `Uploaded: ${file.name}`;
-    }
-
-    function clearPhoto() {
-      currentFile = null;
-      document.getElementById('photoUpload').value = '';
-      document.getElementById('photoCamera').value = '';
-      document.getElementById('previewWrap').style.display = 'none';
+      currentFile = file; photoSource = src;
+      const stage = document.getElementById('stage');
+      document.getElementById('stagePhoto').src = URL.createObjectURL(file);
+      stage.classList.add('has-photo');
+      document.getElementById('stageTitle').textContent = src === 'camera' ? 'Captured Photo' : 'Uploaded Photo';
+      document.getElementById('stageSub').textContent = file.name;
+      document.getElementById('status').textContent = `${src === 'camera' ? 'Camera' : 'Upload'}: ${file.name}`;
     }
 
     function clearAll() {
-      clearPhoto();
-      document.getElementById('query').value = '';
+      closeCamera(); currentFile = null; lastResult = null;
+      document.getElementById('photoUpload').value = ''; document.getElementById('photoCamera').value = '';
+      document.getElementById('query').value = ''; document.getElementById('stage').classList.remove('has-photo');
+      document.getElementById('stageTitle').textContent = 'Drag & Drop Photo';
+      document.getElementById('stageSub').textContent = 'Tap to upload or open Camera inside the box';
       document.getElementById('status').textContent = '';
-      document.getElementById('result').innerHTML = '<div class="status" style="margin:0">Results &amp; closest AU stores appear here.</div>';
+      document.getElementById('result').innerHTML = '<div class="status">Results, rough price, cheaper alternative &amp; matching stores appear here.</div>';
     }
 
-    const dz = document.getElementById('dropzone');
-    ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag'); }));
-    ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag'); }));
-    dz.addEventListener('drop', e => {
-      const f = e.dataTransfer.files && e.dataTransfer.files[0];
-      if (f) handleFile(f, 'upload');
-    });
+    const stage = document.getElementById('stage');
+    ['dragenter', 'dragover'].forEach(ev => stage.addEventListener(ev, e => { e.preventDefault(); stage.classList.add('drag'); }));
+    ['dragleave', 'drop'].forEach(ev => stage.addEventListener(ev, e => { e.preventDefault(); stage.classList.remove('drag'); }));
+    stage.addEventListener('drop', e => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) handleFile(f, 'upload'); });
 
-    function requestGPS() {
+    function requestGPS(refreshExisting = false) {
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(
         p => {
           coords = { lat: p.coords.latitude, lng: p.coords.longitude };
           document.getElementById('locText').textContent = `GPS: ${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)}`;
+          if (refreshExisting && (document.getElementById('query').value.trim() || currentFile)) {
+            snapAndCheck(false);
+          }
         },
         () => { document.getElementById('locText').textContent = 'GPS blocked — Pemulwuy NSW'; }
       );
@@ -753,77 +644,87 @@ HTML_PAGE = """<!doctype html>
 
     async function snapAndCheck(forceAI = false) {
       const text = document.getElementById('query').value.trim();
-      if (!text && !currentFile) {
-        document.getElementById('status').textContent = 'Drop a photo, snap with Camera, or type an item first.';
-        return;
-      }
-
+      if (!text && !currentFile) { document.getElementById('status').textContent = 'Drop a photo, snap inside the box, or type an item.'; return; }
       const payload = {
         category: document.getElementById('category').value,
         custom_niche: document.getElementById('customNiche').value.trim(),
         currency: document.getElementById('currency').value,
-        query: text,
-        enable_search: document.getElementById('enableSearch').checked,
-        lat: coords.lat,
-        lng: coords.lng
+        query: text, enable_search: document.getElementById('enableSearch').checked,
+        lat: coords.lat, lng: coords.lng
       };
-
       const useAI = forceAI || (!text && !!currentFile);
       if (useAI) {
         payload.image_base64 = currentFile ? await shrinkImage(currentFile) : '';
-        document.getElementById('status').textContent = 'Running AI backup...';
-        const r = await fetch('/api/analyze', {
-          method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify(payload)
-        });
+        document.getElementById('status').textContent = 'Running AI estimate...';
+        const r = await fetch('/api/analyze', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
         finishResult(await r.json(), false);
       } else {
         document.getElementById('status').textContent = 'Fast check ($0)...';
-        const r = await fetch('/api/lookup', {
-          method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify(payload)
-        });
+        const r = await fetch('/api/lookup', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
         finishResult(await r.json(), true);
       }
     }
 
+    function formatRoughPrice(d) {
+      const curr = d.currency || document.getElementById('currency').value || 'AUD';
+      const low = parseFloat(d.estimated_low);
+      const high = parseFloat(d.estimated_high);
+      if (!Number.isNaN(low) && !Number.isNaN(high)) {
+        const mid = ((low + high) / 2).toFixed(low % 1 === 0 && high % 1 === 0 ? 0 : 2);
+        return `~${curr} $${mid} (${low} – ${high})`;
+      }
+      if (!Number.isNaN(low)) return `~${curr} $${low}`;
+      if (!Number.isNaN(high)) return `~${curr} $${high}`;
+      return 'Tap AI Estimate for rough price';
+    }
+
     function finishResult(data, offerAI, skipSave = false) {
       document.getElementById('status').textContent = '';
-      if (data.error) {
-        document.getElementById('result').innerHTML = `<div class="status" style="margin:0">${data.error}</div>`;
-        return;
-      }
+      if (data.error) { document.getElementById('result').innerHTML = `<div class="status">${data.error}</div>`; return; }
       lastResult = { data, offerAI };
       if (!skipSave) {
-        historyItems.unshift(data);
-        historyItems = historyItems.slice(0, 30);
-        localStorage.setItem('ps_hist', JSON.stringify(historyItems));
-        updateHistCount();
+        historyItems.unshift(data); historyItems = historyItems.slice(0, 30);
+        localStorage.setItem('ps_hist', JSON.stringify(historyItems)); updateHistCount();
       }
-
       const stores = (data.nearby_stores || []).map(s => {
-        const dist = showDistances
-          ? (s.distance_km !== null && s.distance_km !== undefined ? `~${s.distance_km} km` : 'Online')
-          : 'Store link';
+        const dist = showDistances ? (s.distance_km !== null && s.distance_km !== undefined ? `~${s.distance_km} km` : 'Online') : 'Store link';
         const map = s.maps_url ? ` · <a href="${s.maps_url}" target="_blank">Map</a>` : '';
-        return `<li class="store-item"><a href="${s.url}" target="_blank">${s.store}</a><span class="status" style="margin:0">${dist}${map}</span></li>`;
+        return `<li class="store-item"><a href="${s.url}" target="_blank">${s.store}</a><span class="status">${dist}${map}</span></li>`;
       }).join('');
-      const price = (data.estimated_low || data.estimated_high)
-        ? `${data.estimated_low || '?'} – ${data.estimated_high || '?'}`
-        : 'Direct store check';
-
+      const alt = data.cheaper_alternative || {};
       document.getElementById('result').innerHTML = `
-        <strong>${data.item_name || 'Item'}</strong> <span class="status">(${data.confidence || ''}${data.cached ? ' · cached' : ''})</span>
-        <div style="margin:8px 0">Est. Price: <b>${price}</b></div>
-        <div class="status" style="margin:0 0 8px">${data.notes || ''}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <strong>${data.item_name || 'Item'}</strong>
+          <span class="status">${data.hub || ''} · ${data.confidence || ''}${data.cached ? ' · cached' : ''}</span>
+        </div>
+        <div class="price-hero">${formatRoughPrice(data)}</div>
+        <p class="para">${data.summary_paragraph || ''}</p>
+        <div class="chips-info">
+          <div class="info-box"><b>Reliability:</b> ${data.reliability || 'Check reviews'}</div>
+          <div class="info-box"><b>Stock / Tip:</b> ${data.stock_note || ''} ${data.buy_tip ? '· ' + data.buy_tip : ''}</div>
+        </div>
+        <div class="alt-box">
+          <div><b>Cheaper alternative:</b> ${alt.name || 'Value swap'} <span class="status">(${alt.price || 'compare'})</span></div>
+          ${alt.url ? `<a href="${alt.url}" target="_blank">Compare</a>` : ''}
+        </div>
         <ul class="store-list">${stores}</ul>
-        ${offerAI ? '<button type="button" onclick="snapAndCheck(true)">Run AI Estimate</button>' : ''}`;
+        <div class="action-strip" style="margin-bottom:0">
+          ${offerAI ? '<button type="button" onclick="snapAndCheck(true)">Run AI Estimate</button>' : ''}
+          <button type="button" onclick="saveCurrent()">Save Item</button>
+        </div>`;
+    }
+
+    function saveCurrent() {
+      if (!lastResult || !lastResult.data) return;
+      savedItems.unshift(lastResult.data);
+      localStorage.setItem('ps_saved', JSON.stringify(savedItems.slice(0, 50)));
+      document.getElementById('status').textContent = 'Saved locally.';
     }
 
     function renderHistory() {
-      document.getElementById('historyList').innerHTML = historyItems.length
-        ? historyItems.map(x => `<div style="margin:6px 0">• ${x.item_name || 'Item'}</div>`).join('')
-        : 'No scans yet.';
+      const savedHtml = savedItems.length ? `<div style="margin-bottom:12px"><b>Saved (${savedItems.length})</b>` + savedItems.map(x => `<div style="margin:4px 0">★ ${x.item_name || 'Item'}</div>`).join('') + '</div>' : '';
+      const histHtml = historyItems.length ? historyItems.map(x => `<div style="margin:6px 0">• ${x.item_name || 'Item'}</div>`).join('') : 'No scans yet.';
+      document.getElementById('historyList').innerHTML = savedHtml + histHtml;
     }
   </script>
 </body>
