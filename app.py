@@ -198,6 +198,10 @@ def lookup():
         "reliability": cached[1].get("reliability") if cached else "Check recent buyer reviews",
         "stock_note": cached[1].get("stock_note") if cached else "Click a store link to verify live shelf stock",
         "buy_tip": cached[1].get("buy_tip") if cached else "Compare unit size before buying",
+        "suggestions": (cached[1].get("suggestions") if cached and cached[1].get("suggestions") else [
+            "Confirm model/edition compatibility before buying.",
+            "Compare shipping costs against local pickup.",
+        ]),
         "cheaper_alternative": build_cheaper_alt(item_name, hub_key, currency, cached[1] if cached else None),
         "nearby_stores": stores,
     })
@@ -245,8 +249,9 @@ def analyze():
         f"PriceSnap check. Category: {category}. Hub: {hub_key}. Niche: {custom_niche or 'none'}. "
         f"Currency: {currency}. Item: {text_query or '(photo attached)'}. "
         "Return strict JSON with keys: item_name, confidence, estimated_low, estimated_high, "
-        "summary_paragraph (2-3 sentences on price, value, and condition), reliability, stock_note, "
-        "buy_tip, cheaper_alternative_name, cheaper_alternative_price."
+        "summary_paragraph (3-4 clear sentences on price, value, build quality, and condition), "
+        "reliability, stock_note, buy_tip, suggestions (array of 2-3 short practical buyer checks), "
+        "cheaper_alternative_name, cheaper_alternative_price."
     )
     contents: list = [prompt]
     if image_b64:
@@ -256,7 +261,7 @@ def analyze():
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
         tools=[types.Tool(google_search=types.GoogleSearch())] if enable_search else None,
-        max_output_tokens=520,
+        max_output_tokens=680,
     )
 
     try:
@@ -278,11 +283,17 @@ def analyze():
             "reliability": "Check recent buyer reviews",
             "stock_note": "Use the store links below to check availability",
             "buy_tip": "Compare unit size before buying",
+            "suggestions": ["Double-check seller ratings.", "Compare multi-pack listings before checkout."],
             "cheaper_alternative": build_cheaper_alt(fallback_q, hub_key, currency),
             "nearby_stores": nearby,
         }), 200 if is_quota else 502
 
     item_name = parsed.get("item_name") or fallback_q
+    raw_suggestions = parsed.get("suggestions")
+    suggestions = raw_suggestions if isinstance(raw_suggestions, list) and raw_suggestions else [
+        "Verify exact fit/version before buying.",
+        "Check return policy for marketplace listings.",
+    ]
     result = {
         "quota_limited": False,
         "cached": False,
@@ -298,6 +309,7 @@ def analyze():
         "reliability": parsed.get("reliability") or "Standard",
         "stock_note": parsed.get("stock_note") or "Check local stock",
         "buy_tip": parsed.get("buy_tip") or "",
+        "suggestions": suggestions[:3],
         "cheaper_alternative_name": parsed.get("cheaper_alternative_name") or "",
         "cheaper_alternative_price": parsed.get("cheaper_alternative_price") or "",
         "cheaper_alternative": build_cheaper_alt(item_name, hub_key, currency, parsed),
@@ -322,9 +334,9 @@ HTML_PAGE = """<!doctype html>
       --accent-2: #818cf8;
       --accent-ink: #04121f;
       --text: #f3f7ff;
-      --muted: #8ea1c0;
+      --muted: #9cb0ce;
       --radius: 16px;
-      --pad: 16px;
+      --pad: 18px;
     }
     body[data-theme="daylight"] {
       --bg: #edf2f8; --card: #ffffff; --surface: #f4f7fc;
@@ -338,7 +350,7 @@ HTML_PAGE = """<!doctype html>
       --bg: #091412; --card: #10201d; --surface: #162b27;
       --border: #254640; --text: #ebfdf8; --muted: #94c4b8;
     }
-    body.compact { --pad: 12px; }
+    body.compact { --pad: 13px; }
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; }
     body {
@@ -346,54 +358,36 @@ HTML_PAGE = """<!doctype html>
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 12px 14px;
+      padding: 14px 16px;
       display: flex;
       flex-direction: column;
+      font-size: 15px;
     }
     :fullscreen body, :-webkit-full-screen body {
       width: 100vw;
       height: 100dvh;
-      padding: 12px 16px;
+      padding: 14px 18px;
     }
 
-    .wrap {
-      width: 100%;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      margin: 0 auto;
-    }
-    body[data-layout="phone"] .wrap { max-width: 520px; }
+    .wrap { width: 100%; flex: 1; display: flex; flex-direction: column; gap: 12px; margin: 0 auto; }
+    body[data-layout="phone"] .wrap { max-width: 540px; }
     body[data-layout="laptop"] .wrap { max-width: 100%; }
 
-    .header {
-      display: flex; justify-content: space-between; align-items: center;
-      gap: 10px; flex-wrap: wrap;
-    }
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .brand { display: flex; align-items: center; gap: 10px; }
     .logo {
-      width: 34px; height: 34px; border-radius: 10px;
+      width: 36px; height: 36px; border-radius: 10px;
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: var(--accent-ink); display: grid; place-items: center; font-weight: 900; font-size: 17px;
+      color: var(--accent-ink); display: grid; place-items: center; font-weight: 900; font-size: 18px;
     }
-    .title { margin: 0; font-size: 21px; font-weight: 850; letter-spacing: -0.03em; }
+    .title { margin: 0; font-size: 22px; font-weight: 850; letter-spacing: -0.03em; }
     .controls-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .seg { display: inline-flex; background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 3px; gap: 2px; }
-    .seg button { background: transparent; border: none; color: var(--muted); padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .seg button { background: transparent; border: none; color: var(--muted); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
     .seg button.active { background: var(--surface); color: var(--text); }
 
-    .main-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 12px;
-      flex: 1;
-      min-height: 0;
-    }
-    body[data-layout="laptop"] .main-grid {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-      align-items: stretch;
-    }
+    .main-grid { display: grid; grid-template-columns: 1fr; gap: 14px; flex: 1; min-height: 0; }
+    body[data-layout="laptop"] .main-grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr); align-items: stretch; }
 
     .box, .card {
       background: var(--card); border: 1px solid var(--border);
@@ -402,7 +396,7 @@ HTML_PAGE = """<!doctype html>
     }
 
     .stage {
-      position: relative; width: 100%; flex: 1; min-height: 240px;
+      position: relative; width: 100%; flex: 1; min-height: 230px;
       border: 2px dashed color-mix(in srgb, var(--accent) 60%, var(--border));
       border-radius: calc(var(--radius) - 4px); background: var(--surface);
       overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -419,12 +413,12 @@ HTML_PAGE = """<!doctype html>
     .stage.has-photo .stage-placeholder { background: rgba(7, 10, 16, 0.72); padding: 10px 14px; border-radius: 12px; backdrop-filter: blur(6px); }
     .cam-controls { display: none; position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 3; justify-content: center; gap: 8px; }
     .stage.live .cam-controls { display: flex; }
-    .drop-title { font-size: 18px; font-weight: 800; }
-    .drop-sub { font-size: 13px; color: var(--muted); }
+    .drop-title { font-size: 19px; font-weight: 800; }
+    .drop-sub { font-size: 14px; color: var(--muted); }
 
     input[type="text"], input[type="color"], select, button {
-      font-family: inherit; font-size: 13.5px; border-radius: calc(var(--radius) - 6px);
-      border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 9px 12px; outline: none;
+      font-family: inherit; font-size: 14px; border-radius: calc(var(--radius) - 6px);
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 10px 13px; outline: none;
     }
     input[type="text"]:focus, select:focus { border-color: var(--accent); }
     .item-input { width: 100%; margin-bottom: 8px; }
@@ -434,42 +428,56 @@ HTML_PAGE = """<!doctype html>
     button.active-btn { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
     .btn-cam { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
     .cta {
-      width: 100%; padding: 12px 16px; font-size: 15.5px; font-weight: 850; border: none;
+      width: 100%; padding: 12px 16px; font-size: 16px; font-weight: 850; border: none;
       border-radius: calc(var(--radius) - 5px);
       background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink);
     }
-    .cam-controls .cta { width: auto; padding: 8px 16px; font-size: 13.5px; }
-    .status { font-size: 12.5px; color: var(--muted); }
-    .price-hero { font-size: 24px; font-weight: 850; margin: 6px 0; color: var(--accent); }
-    .para { font-size: 13.5px; line-height: 1.5; margin: 6px 0 10px; color: var(--text); }
-    .chips-info { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
-    .info-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; font-size: 12px; }
+    .cam-controls .cta { width: auto; padding: 8px 16px; font-size: 14px; }
+
+    /* Readable, generous typography on results */
+    .res-title { font-size: 20px; font-weight: 850; }
+    .status { font-size: 13.5px; color: var(--muted); }
+    .price-hero { font-size: 28px; font-weight: 850; margin: 6px 0 8px; color: var(--accent); }
+    .para { font-size: 15.5px; line-height: 1.62; margin: 6px 0 12px; color: var(--text); }
+    .chips-info { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 10px; }
+    .info-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+    .sug-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+    .sug-title { font-size: 13.5px; font-weight: 800; color: var(--accent); margin-bottom: 6px; }
+    .sug-list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.55; }
     .alt-box {
       background: color-mix(in srgb, var(--accent) 10%, var(--surface));
       border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-      border-radius: 10px; padding: 10px 12px; margin-bottom: 10px;
+      border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
       display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      font-size: 14.5px;
     }
-    .store-list { list-style: none; padding: 0; margin: 8px 0 10px; display: grid; gap: 7px; }
+
+    /* Compact store links so words stay big and links stay understated */
+    .store-list { list-style: none; padding: 0; margin: 6px 0 12px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .store-item {
-      display: flex; justify-content: space-between; align-items: center; gap: 10px;
-      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px;
+      font-size: 12.5px;
     }
+    .store-item a { font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .store-item a:hover { color: var(--accent); }
+    .store-meta { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
     a { color: var(--accent); text-decoration: none; font-weight: 700; }
     a:hover { text-decoration: underline; }
-    .meta-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
+
+    .meta-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; color: var(--muted); }
     .custom-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0; }
-    .custom-field { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; }
+    .custom-field { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13.5px; }
     .action-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
     .empty-result {
       flex: 1; display: flex; align-items: center; justify-content: center;
-      text-align: center; color: var(--muted); font-size: 13.5px;
-      border: 1px dashed var(--border); border-radius: 12px; padding: 20px;
+      text-align: center; color: var(--muted); font-size: 15px;
+      border: 1px dashed var(--border); border-radius: 12px; padding: 24px;
     }
     .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
     @media (max-width: 760px) {
       body[data-layout="laptop"] .main-grid { grid-template-columns: 1fr; }
-      .custom-grid, .chips-info { grid-template-columns: 1fr; }
+      .custom-grid, .chips-info, .store-list { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -525,14 +533,14 @@ HTML_PAGE = """<!doctype html>
         <div class="meta-bar">
           <span id="locText">Location not set</span>
           <span>
-            <select id="category" style="padding:5px 9px;font-size:12.5px">
+            <select id="category" style="padding:6px 10px;font-size:13px">
               <option value="general">Auto Hub</option>
               <option value="pharmacy">Pharmacy</option>
               <option value="gunpla">Gunpla</option>
               <option value="electronics">Electronics</option>
               <option value="tech">Tech</option>
             </select>
-            <button type="button" style="padding:5px 9px;font-size:12.5px" onclick="requestGPS(true)">GPS</button>
+            <button type="button" style="padding:6px 10px;font-size:13px" onclick="requestGPS(true)">GPS</button>
           </span>
         </div>
       </div>
@@ -774,31 +782,43 @@ HTML_PAGE = """<!doctype html>
         localStorage.setItem('ps_hist', JSON.stringify(historyItems)); updateHistCount();
       }
       const stores = (data.nearby_stores || []).map(s => {
-        const dist = showDistances ? (s.distance_km !== null && s.distance_km !== undefined ? `~${s.distance_km} km` : 'Online') : 'Store link';
+        const dist = showDistances ? (s.distance_km !== null && s.distance_km !== undefined ? `${s.distance_km} km` : 'Online') : 'Link';
         const map = s.maps_url ? ` · <a href="${s.maps_url}" target="_blank">Map</a>` : '';
-        return `<li class="store-item"><a href="${s.url}" target="_blank">${s.store}</a><span class="status">${dist}${map}</span></li>`;
+        return `<li class="store-item"><a href="${s.url}" target="_blank">${s.store}</a><span class="store-meta">${dist}${map}</span></li>`;
       }).join('');
       const alt = data.cheaper_alternative || {};
+      const sugs = (data.suggestions || []).map(x => `<li>${x}</li>`).join('');
       document.getElementById('result').innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <strong>${data.item_name || 'Item'}</strong>
+          <strong class="res-title">${data.item_name || 'Item'}</strong>
           <span class="status">${data.hub || ''} · ${data.confidence || ''}${data.cached ? ' · cached' : ''}</span>
         </div>
         <div class="price-hero">${formatRoughPrice(data)}</div>
         <p class="para">${data.summary_paragraph || ''}</p>
         <div class="chips-info">
           <div class="info-box"><b>Reliability:</b> ${data.reliability || 'Check reviews'}</div>
-          <div class="info-box"><b>Stock / Tip:</b> ${data.stock_note || ''} ${data.buy_tip ? '· ' + data.buy_tip : ''}</div>
+          <div class="info-box"><b>Stock &amp; Tip:</b> ${data.stock_note || ''} ${data.buy_tip ? '· ' + data.buy_tip : ''}</div>
         </div>
+        ${sugs ? `<div class="sug-box"><div class="sug-title">Worth Checking Before Buying</div><ul class="sug-list">${sugs}</ul></div>` : ''}
         <div class="alt-box">
           <div><b>Cheaper alternative:</b> ${alt.name || 'Value swap'} <span class="status">(${alt.price || 'compare'})</span></div>
-          ${alt.url ? `<a href="${alt.url}" target="_blank">Compare</a>` : ''}
+          ${alt.url ? `<a href="${alt.url}" target="_blank" style="font-size:13px">Compare</a>` : ''}
         </div>
         <ul class="store-list">${stores}</ul>
         <div class="action-strip">
           ${offerAI ? '<button type="button" onclick="snapAndCheck(true)">AI Estimate (Optional)</button>' : ''}
           <button type="button" onclick="saveCurrent()">Save Item</button>
+          <button type="button" onclick="copySummary()">Copy Summary</button>
         </div>`;
+    }
+
+    function copySummary() {
+      if (!lastResult || !lastResult.data) return;
+      const d = lastResult.data;
+      const txt = `${d.item_name} — ${formatRoughPrice(d)}\n${d.summary_paragraph || ''}`;
+      navigator.clipboard?.writeText(txt).then(() => {
+        document.getElementById('status').textContent = 'Summary copied.';
+      });
     }
 
     function saveCurrent() {
