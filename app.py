@@ -65,13 +65,12 @@ def opt_float(v):
 def lookup():
     d = request.get_json(silent=True) or {}
     q = (d.get("query") or "").strip()[:160]
-    if not q and not d.get("has_photo"): return jsonify({"error": "Type an item name or snap a photo first."}), 400
+    if not q: return jsonify({"error": "Type an item name or snap a photo first."}), 400
     cat, niche, curr = (d.get("category") or "general").lower(), (d.get("custom_niche") or "").strip()[:60], (d.get("currency") or "AUD").upper()
-    label = q or "Photo item (tap AI Estimate)"
-    hub, stores = stores_for(label, cat, niche, opt_float(d.get("lat")), opt_float(d.get("lng")))
-    cached = CACHE.get(hashlib.sha256(f"{cat}|{niche.lower()}|{label.lower()}|{curr}".encode()).hexdigest())
+    hub, stores = stores_for(q, cat, niche, opt_float(d.get("lat")), opt_float(d.get("lng")))
+    cached = CACHE.get(hashlib.sha256(f"{cat}|{niche.lower()}|{q.lower()}|{curr}".encode()).hexdigest())
     p = cached[1] if cached else {}
-    return jsonify({"hub": hub, "cached": bool(cached and time.time() - cached[0] < TTL), "item_name": p.get("item_name") or label, "confidence": "Quick Check", "deal_tag": p.get("deal_tag") or "Store Match", "exact_price": p.get("exact_price") or price_str(DEFAULTS[hub][0], curr, DEFAULTS[hub][0]), "summary_paragraph": p.get("summary_paragraph") or f"Routed {label} to {hub} stores. Open a link below to compare live stock and reviews.", "specs_fit": p.get("specs_fit") or "Check product details for materials, dimensions, and compatibility.", "notes": p.get("notes") or ["Check recent buyer reviews.", "Compare pickup vs shipping."], "cheaper_alternative": alt_for(hub, curr, p), "nearby_stores": stores})
+    return jsonify({"hub": hub, "cached": bool(cached and time.time() - cached[0] < TTL), "item_name": p.get("item_name") or q, "confidence": "Quick Check", "deal_tag": p.get("deal_tag") or "Store Match", "exact_price": p.get("exact_price") or price_str(DEFAULTS[hub][0], curr, DEFAULTS[hub][0]), "summary_paragraph": p.get("summary_paragraph") or f"Routed {q} to {hub} stores. Open a link below to compare live stock, pricing, and reviews.", "specs_fit": p.get("specs_fit") or "Check product details for materials, dimensions, and compatibility.", "notes": p.get("notes") or ["Check recent buyer reviews.", "Compare pickup vs shipping."], "cheaper_alternative": alt_for(hub, curr, p), "nearby_stores": stores})
 
 @app.post("/api/analyze")
 def analyze():
@@ -83,17 +82,20 @@ def analyze():
     hub, stores = stores_for(q or cat, cat, niche, opt_float(d.get("lat")), opt_float(d.get("lng")))
     hit = CACHE.get(key)
     if hit and time.time() - hit[0] < TTL:
-        out = dict(hit[1]); out.update({"cached": True, "hub": hub, "nearby_stores": stores})
+        out = dict(hit[1])
+        hub, stores = stores_for(out.get("item_name") or q or cat, cat, niche, opt_float(d.get("lat")), opt_float(d.get("lng")))
+        out.update({"cached": True, "hub": hub, "nearby_stores": stores})
         return jsonify(out)
-    prompt = f"PriceSnap ({curr}, hub={hub}, niche={niche or 'none'}). Item: {q or 'photo'}. Strict JSON: item_name, confidence, deal_tag (Great Value|Fair Price|Pricey), exact_price (number), summary_paragraph (3 sentences), specs_fit (2 sentences on materials/use/fit), notes (2-3 strings), cheaper_alternative_name, cheaper_alternative_price (number)."
+    prompt = f"PriceSnap ({curr}, hub={hub}, niche={niche or 'none'}). Item: {q or 'Identify the exact product in the photo'}. Strict JSON: item_name (exact searchable product name), confidence, deal_tag (Great Value|Fair Price|Pricey), exact_price (number), summary_paragraph (3-4 sentences describing the item, condition, and value), specs_fit (2 sentences on materials/use/fit), notes (2-3 strings), cheaper_alternative_name, cheaper_alternative_price (number)."
     contents = [prompt] + ([types.Part.from_bytes(data=base64.b64decode(img.split(",", 1)[-1]), mime_type="image/jpeg")] if img else [])
     try:
-        resp = client().models.generate_content(model=MODEL, contents=contents, config=types.GenerateContentConfig(response_mime_type="application/json", tools=[types.Tool(google_search=types.GoogleSearch())] if d.get("enable_search") else None, max_output_tokens=560))
+        resp = client().models.generate_content(model=MODEL, contents=contents, config=types.GenerateContentConfig(response_mime_type="application/json", tools=[types.Tool(google_search=types.GoogleSearch())] if d.get("enable_search") else None, max_output_tokens=600))
         p = json.loads(resp.text or "{}")
     except Exception as e:
         quota = "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e)
-        return jsonify({"quota_limited": quota, "cached": False, "hub": hub, "item_name": q or "Photo scan (AI paused)", "confidence": "Fallback", "deal_tag": "Store Match", "exact_price": price_str(DEFAULTS[hub][0], curr, DEFAULTS[hub][0]), "summary_paragraph": "AI quota is paused; store links are still ready.", "specs_fit": "Check listing for materials and fit.", "notes": ["Review buyer feedback.", "Compare pickup vs delivery."], "cheaper_alternative": alt_for(hub, curr, {}), "nearby_stores": stores}), 200 if quota else 502
-    name = p.get("item_name") or q or f"{cat} item"
+        return jsonify({"quota_limited": quota, "cached": False, "hub": hub, "item_name": q or "Unidentified Item", "confidence": "Fallback", "deal_tag": "Store Match", "exact_price": price_str(DEFAULTS[hub][0], curr, DEFAULTS[hub][0]), "summary_paragraph": "AI quota is paused right now, so the item could not be described automatically. Type the item name in the box to search exact store links.", "specs_fit": "Check the product listing for materials, dimensions, and fit.", "notes": ["Review buyer feedback.", "Compare pickup vs delivery."], "cheaper_alternative": alt_for(hub, curr, {}), "nearby_stores": stores}), 200 if quota else 502
+    name = (p.get("item_name") or q or "Item").strip()
+    hub, stores = stores_for(name, cat, niche, opt_float(d.get("lat")), opt_float(d.get("lng")))
     res = {"quota_limited": False, "cached": False, "hub": hub, "item_name": name, "confidence": p.get("confidence") or "AI Estimate", "deal_tag": p.get("deal_tag") or "Fair Price", "exact_price": price_str(p.get("exact_price"), curr, DEFAULTS[hub][0]), "summary_paragraph": p.get("summary_paragraph") or "", "specs_fit": p.get("specs_fit") or "Standard build and fit.", "notes": (p.get("notes") if isinstance(p.get("notes"), list) else ["Check buyer reviews."])[:3], "cheaper_alternative": alt_for(hub, curr, p), "nearby_stores": stores}
     CACHE[key] = (time.time(), res)
     return jsonify(res)
@@ -150,8 +152,8 @@ button.active-btn{background:color-mix(in srgb,var(--accent) 18%,var(--surface))
 .notes-list{margin:0;padding-left:20px;font-size:14.5px;line-height:1.6;color:var(--muted)}
 .alt-line{padding-top:8px;border-top:1px solid var(--border);font-size:15px}
 .store-links{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.store-link-btn{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 15px;border-radius:12px;background:var(--surface);border:1px solid var(--border);color:var(--text);text-decoration:none;font-size:15px;font-weight:800}
-.store-link-btn:hover{border-color:var(--accent);color:var(--accent)}
+.store-link-btn{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));border:1.5px solid color-mix(in srgb,var(--accent) 50%,var(--border));color:var(--text);text-decoration:none;font-size:15.5px;font-weight:800}
+.store-link-btn:hover{background:color-mix(in srgb,var(--accent) 22%,var(--surface));border-color:var(--accent);color:var(--accent)}
 a{color:var(--accent);text-decoration:none;font-weight:700}
 .action-strip{margin-top:auto}
 .empty-result{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:28px 16px}
@@ -191,9 +193,9 @@ a{color:var(--accent);text-decoration:none;font-weight:700}
           </div>
         </div>
         <input id="photoUpload" type="file" accept="image/*" style="display:none" onchange="handleFile(this.files[0])">
-        <input id="query" type="text" placeholder="Item name (e.g., Ozanic Paw Paw Balm 25g, RG Nu Gundam)...">
+        <input id="query" type="text" placeholder="Item name (optional if you snap a photo)">
         <div class="row-3"><button onclick="openCamera()">Camera</button><button onclick="pickUpload()">Upload</button><button onclick="clearAll()">Clear</button></div>
-        <button class="cta" onclick="snapAndCheck(false)">Snap &amp; Check</button>
+        <button class="cta" onclick="snapAndCheck(0)">Snap &amp; Check</button>
         <div id="status" class="status"></div>
         <div class="meta-bar"><span id="locText">Location not set</span><span>
           <select id="category" style="padding:5px 9px"><option value="general">Auto Hub</option><option value="pharmacy">Pharmacy</option><option value="gunpla">Gunpla</option><option value="electronics">Electronics</option><option value="tech">Tech</option></select>
@@ -214,7 +216,7 @@ a{color:var(--accent);text-decoration:none;font-weight:700}
         <label class="custom-field"><span>Compact</span><input id="compactToggle" type="checkbox" onchange="setCompact(this.checked)"></label>
         <label class="custom-field"><span>Distances</span><input id="distToggle" type="checkbox" checked onchange="setShowDist(this.checked)"></label>
       </div>
-      <input id="customNiche" type="text" placeholder="Optional niche tag (e.g., RG, ESP32)">
+      <input id="customNiche" type="text" placeholder="Optional niche tag">
       <label class="status"><input type="checkbox" id="enableSearch"> Live Web Check on AI Estimate</label>
     </div>
   </div>
@@ -251,7 +253,7 @@ function clearAll(){closeCamera();file=null;last=null;query.value='';stage.class
 ['dragleave','drop'].forEach(e=>stage.addEventListener(e,ev=>{ev.preventDefault();stage.classList.remove('drag');if(e==='drop'&&ev.dataTransfer.files?.[0])handleFile(ev.dataTransfer.files[0])}));
 function requestGPS(r){navigator.geolocation?.getCurrentPosition(p=>{coords={lat:p.coords.latitude,lng:p.coords.longitude};locText.textContent=`GPS: ${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)}`;if(r&&(query.value.trim()||file))snapAndCheck(0)},()=>locText.textContent='GPS blocked')}
 async function shrink(f){const b=await createImageBitmap(f),s=Math.min(1,640/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.65)}
-async function snapAndCheck(ai){const t=query.value.trim();if(!t&&!file){status.textContent='Snap, upload, or type an item.';return}const payload={category:category.value,custom_niche:customNiche.value.trim(),currency:currency.value,query:t,has_photo:!!file,enable_search:enableSearch.checked,lat:coords.lat,lng:coords.lng};if(ai){payload.image_base64=file?await shrink(file):'';status.textContent='Running AI estimate...';const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});finish(await r.json(),0)}else{status.textContent='Quick check...';const r=await fetch('/api/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});finish(await r.json(),1)}}
+async function snapAndCheck(ai){const t=query.value.trim();if(!t&&!file){status.textContent='Snap, upload, or type an item.';return}const useAI=!!ai||(!t&&!!file);const payload={category:category.value,custom_niche:customNiche.value.trim(),currency:currency.value,query:t,enable_search:enableSearch.checked,lat:coords.lat,lng:coords.lng};if(useAI){payload.image_base64=file?await shrink(file):'';status.textContent='Identifying item...';const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});finish(await r.json(),0)}else{status.textContent='Quick check...';const r=await fetch('/api/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});finish(await r.json(),1)}}
 function finish(d,ai,skip){status.textContent='';if(d.error){result.innerHTML=`<div class="status">${d.error}</div>`;return}last={d,ai};if(!skip){hist.unshift(d);hist=hist.slice(0,30);localStorage.setItem('ps_hist',JSON.stringify(hist));updHist()}
 const links=(d.nearby_stores||[]).map(s=>{const dist=showDist?(s.distance_km!=null?`${s.distance_km} km`:'Online'):'Link';const map=s.maps_url?` · <a href="${s.maps_url}" target="_blank">Map</a>`:'';return `<a class="store-link-btn" href="${s.url}" target="_blank"><span>${s.store}</span><span class="muted" style="font-size:12.5px">${dist}${map}</span></a>`}).join('');
 const alt=d.cheaper_alternative||{};
