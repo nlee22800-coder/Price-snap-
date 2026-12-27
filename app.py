@@ -104,7 +104,7 @@ def analyze():
     except Exception as e:
         err = str(e)
         quota = "429" in err or "RESOURCE_EXHAUSTED" in err
-        return jsonify({"quota_limited": quota, "ai_used": False, "cached": False, "warning": err[:180], "hub": hub, "item_name": q or "Needs Model Check", "confidence": "Low", "deal_tag": "Retry AI", "exact_price": "—", "summary_paragraph": "AI did not return a price. Fix GEMINI_MODEL/quota or use the store links below.", "specs_fit": "Confirm exact variant and fit before buying.", "notes": ["Check buyer reviews.", "Compare pickup vs shipping."], "cheaper_alternative": alt_for(hub, curr, {}, False), "nearby_stores": stores}), 200
+        return jsonify({"quota_limited": quota, "ai_used": False, "cached": False, "warning": f"Model {MODEL}: {err[:160]}", "hub": hub, "item_name": q or "Needs Model Check", "confidence": "Low", "deal_tag": "Retry AI", "exact_price": "—", "summary_paragraph": "AI did not return a price. Set GEMINI_MODEL on Render or use the store links below.", "specs_fit": "Confirm exact variant and fit before buying.", "notes": ["Check buyer reviews.", "Compare pickup vs shipping."], "cheaper_alternative": alt_for(hub, curr, {}, False), "nearby_stores": stores}), 200
     name = (p.get("item_name") or q or "Identified Item").strip()
     conf = str(p.get("confidence") or "Medium")
     low_conf = conf.lower().startswith("low")
@@ -122,7 +122,7 @@ body.compact{--pad:12px}
 body.large-text{--fs:17.5px}
 *{box-sizing:border-box;min-width:0}
 html,body{min-height:100%;margin:0}
-body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;background:var(--bg);color:var(--text);padding:14px 16px;display:flex;flex-direction:column;font-size:var(--fs)}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;background:radial-gradient(circle at top left,color-mix(in srgb,var(--accent) 12%,var(--bg)),var(--bg) 52%);color:var(--text);padding:14px 16px;display:flex;flex-direction:column;font-size:var(--fs)}
 .wrap{width:100%;flex:1;display:flex;flex-direction:column;gap:12px;margin:0 auto}
 body[data-layout="phone"] .wrap{max-width:580px}
 .welcome{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
@@ -138,7 +138,7 @@ body[data-layout="phone"] .wrap{max-width:580px}
 .seg button.active{background:var(--surface);color:var(--text)}
 .main-grid{display:grid;grid-template-columns:1fr;gap:14px;flex:1;align-items:start}
 body[data-layout="laptop"] .main-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}
-.box,.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:var(--pad);display:flex;flex-direction:column;gap:12px}
+.box,.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:var(--pad);display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 32px rgba(0,0,0,.22)}
 .stage{position:relative;height:310px;border:2px dashed color-mix(in srgb,var(--accent) 60%,var(--border));border-radius:calc(var(--radius) - 4px);background:var(--surface);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px;cursor:pointer}
 .stage:fullscreen,.stage:-webkit-full-screen,.stage.cam-fake-fs{position:fixed;inset:0;width:100vw;height:100dvh;z-index:9999;border-radius:0;border:none;background:#000}
 body[data-layout="phone"] .stage{height:240px}
@@ -150,7 +150,7 @@ body[data-layout="phone"] .stage{height:240px}
 .cam-controls{display:none;position:absolute;left:12px;right:12px;bottom:16px;z-index:3;justify-content:center;gap:8px;flex-wrap:wrap}
 .stage.live .cam-controls{display:flex}
 input,select,button{font-family:inherit;font-size:13.5px;border-radius:calc(var(--radius) - 6px);border:1px solid var(--border);background:var(--surface);color:var(--text);padding:9px 12px;outline:none}
-button{cursor:pointer;font-weight:700}
+button{cursor:pointer;font-weight:700;transition:border-color .15s,background .15s}
 button:hover,button.active-btn{border-color:var(--accent)}
 button.active-btn{background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
 .row-2,.row-3,.custom-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -161,16 +161,16 @@ button.active-btn{background:color-mix(in srgb,var(--accent) 18%,var(--surface))
 .cam-controls .cta{width:auto;padding:9px 16px;font-size:14px}
 .status,.muted{font-size:13.5px;color:var(--muted)}
 .warn{background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.45);color:#fde68a;padding:10px 12px;border-radius:10px;font-size:13.5px}
-.price-hero{font-size:30px;font-weight:900;color:var(--accent)}
+.price-hero{font-size:30px;font-weight:900;color:var(--accent);letter-spacing:-.02em}
 .deal-pill{font-size:13px;font-weight:800;padding:5px 12px;border-radius:999px;background:color-mix(in srgb,var(--accent) 18%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 55%,var(--border))}
-.para{line-height:1.68;margin:0}
-.spec-strip{border-left:3px solid var(--accent);padding:4px 0 4px 14px;line-height:1.6}
-.notes-list{margin:0;padding-left:20px;line-height:1.6;color:var(--muted)}
+.para{line-height:1.65;margin:0}
+.spec-strip{border-left:3px solid var(--accent);padding:4px 0 4px 14px;line-height:1.58}
+.notes-list{margin:0;padding-left:20px;line-height:1.55;color:var(--muted)}
 .alt-btn{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--border);color:var(--text);text-decoration:none;font-size:14.5px;font-weight:700}
 .alt-btn:hover{border-color:var(--accent);color:var(--accent);text-decoration:none}
-.store-links{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-.store-link-btn{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px 14px;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));border:1.5px solid color-mix(in srgb,var(--accent) 50%,var(--border));color:var(--text);text-decoration:none;font-size:14.5px;font-weight:800}
-.store-link-btn:hover{background:color-mix(in srgb,var(--accent) 22%,var(--surface));border-color:var(--accent);color:var(--accent)}
+.store-links{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.store-link-btn{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px 14px;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));border:1.5px solid color-mix(in srgb,var(--accent) 50%,var(--border));color:var(--text);text-decoration:none;font-size:14.5px;font-weight:800;transition:transform .12s,background .15s,border-color .15s}
+.store-link-btn:hover{transform:translateY(-1px);background:color-mix(in srgb,var(--accent) 22%,var(--surface));border-color:var(--accent);color:var(--accent)}
 a{color:var(--accent);text-decoration:none;font-weight:700}
 .empty-result{min-height:280px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:28px 16px}
 @media(max-width:820px){body[data-layout="laptop"] .main-grid{grid-template-columns:1fr}.custom-grid,.row-3,.row-2{grid-template-columns:1fr}}
@@ -276,7 +276,9 @@ async function snapAndCheck(ai){const t=query.value.trim();if(!t&&!file){status.
 function finish(d,ai,skip){status.textContent='';if(d.error){result.innerHTML=`<div class="warn">${d.error}</div>`;return}last={d,ai};if(!skip){hist.unshift(d);hist=hist.slice(0,30);localStorage.setItem('ps_hist',JSON.stringify(hist));updHist()}
 const links=(d.nearby_stores||[]).map(s=>{const dist=showDist?(s.distance_km!=null?`${s.distance_km} km`:'Online'):'Link';const map=s.maps_url?` · <a href="${s.maps_url}" target="_blank">Map</a>`:'';return `<a class="store-link-btn" href="${s.url}" target="_blank"><span>${s.store}</span><span class="muted" style="font-size:12px">${dist}${map}</span></a>`}).join('');
 const alt=d.cheaper_alternative||{};
-result.innerHTML=`${d.warning?`<div class="warn">${d.warning}</div>`:''}<div class="res-head"><strong style="font-size:22px">${d.item_name||'Item'}</strong></div><div class="price-row"><div class="price-hero">${d.exact_price||'—'}</div><span class="deal-pill">${d.deal_tag||'Fair Price'}</span></div><p class="para">${d.summary_paragraph||''}</p><div class="spec-strip"><b>Specs &amp; Fit:</b> ${d.specs_fit||''}</div><ul class="notes-list">${(d.notes||[]).map(n=>`<li>${n}</li>`).join('')}</ul>${alt.url?`<a class="alt-btn" href="${alt.url}" target="_blank"><span><b>Cheaper alternative:</b> ${alt.name||''} · <b>${alt.price||'—'}</b></span><span>Compare</span></a>`:''}<div class="store-links">${links}</div><div class="action-strip">${(ai||d.quota_limited)?'<button onclick="snapAndCheck(1)">Retry AI Estimate</button>':''}<button onclick="saved.unshift(last.d);localStorage.setItem('ps_saved',JSON.stringify(saved.slice(0,50)));status.textContent='Saved locally.'">Save Item</button></div>`}
+const hasPrice=d.exact_price&&d.exact_price!=='—';
+const priceHtml=(hasPrice||d.deal_tag)?`<div class="price-row">${hasPrice?`<div class="price-hero">${d.exact_price}</div>`:''}<span class="deal-pill">${d.deal_tag||'Fair Price'}</span></div>`:'';
+result.innerHTML=`${d.warning?`<div class="warn">${d.warning}</div>`:''}<div class="res-head"><strong style="font-size:22px">${d.item_name||'Item'}</strong></div>${priceHtml}<p class="para">${d.summary_paragraph||''}</p><div class="spec-strip"><b>Specs &amp; Fit:</b> ${d.specs_fit||''}</div><ul class="notes-list">${(d.notes||[]).map(n=>`<li>${n}</li>`).join('')}</ul>${alt.url?`<a class="alt-btn" href="${alt.url}" target="_blank"><span><b>Cheaper alternative:</b> ${alt.name||''}${alt.price&&alt.price!=='—'?` · <b>${alt.price}</b>`:''}</span><span>Compare</span></a>`:''}<div class="store-links">${links}</div><div class="action-strip">${(ai||d.quota_limited)?'<button onclick="snapAndCheck(1)">Retry AI Estimate</button>':''}<button onclick="saved.unshift(last.d);localStorage.setItem('ps_saved',JSON.stringify(saved.slice(0,50)));status.textContent='Saved locally.'">Save Item</button></div>`}
 function renderHist(){historyList.innerHTML=(saved.length?`<div><b>Saved (${saved.length})</b>`+saved.map(x=>`<div>★ ${x.item_name} (${x.exact_price||'—'})</div>`).join('')+'</div>':'')+(hist.length?hist.map(x=>`<div>• ${x.item_name} (${x.exact_price||'—'})</div>`).join(''):'No scans yet.')}
 </script></body></html>"""
 
@@ -285,3 +287,4 @@ def index():
     return render_template_string(HTML)
 
 if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5050")))
