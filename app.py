@@ -17,8 +17,6 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 CACHE_TTL_SECONDS = int(os.environ.get("PRICESNAP_CACHE_TTL", "21600"))
 _CACHE: dict[str, tuple[float, dict]] = {}
 
-DEFAULT_LOC = {"lat": -33.8688, "lng": 151.2093, "label": "Location not set"}
-
 STORE_HUBS = {
     "pharmacy": [
         ("Chemist Warehouse (AU)", -33.873, 151.207, "https://www.chemistwarehouse.com.au/search?searchtext={q}"),
@@ -188,6 +186,7 @@ def lookup():
         "custom_niche": custom_niche,
         "item_name": item_name,
         "confidence": "No-AI Rough Check",
+        "deal_tag": cached[1].get("deal_tag") if cached else "Ballpark Range",
         "estimated_low": cached[1].get("estimated_low") if cached and cached[1].get("estimated_low") is not None else band_low,
         "estimated_high": cached[1].get("estimated_high") if cached and cached[1].get("estimated_high") is not None else band_high,
         "summary_paragraph": (
@@ -198,10 +197,6 @@ def lookup():
         "reliability": cached[1].get("reliability") if cached else "Check recent buyer reviews",
         "stock_note": cached[1].get("stock_note") if cached else "Click a store link to verify live shelf stock",
         "buy_tip": cached[1].get("buy_tip") if cached else "Compare unit size before buying",
-        "suggestions": (cached[1].get("suggestions") if cached and cached[1].get("suggestions") else [
-            "Confirm model/edition compatibility before buying.",
-            "Compare shipping costs against local pickup.",
-        ]),
         "cheaper_alternative": build_cheaper_alt(item_name, hub_key, currency, cached[1] if cached else None),
         "nearby_stores": stores,
     })
@@ -248,10 +243,9 @@ def analyze():
     prompt = (
         f"PriceSnap check. Category: {category}. Hub: {hub_key}. Niche: {custom_niche or 'none'}. "
         f"Currency: {currency}. Item: {text_query or '(photo attached)'}. "
-        "Return strict JSON with keys: item_name, confidence, estimated_low, estimated_high, "
-        "summary_paragraph (3-4 clear sentences on price, value, build quality, and condition), "
-        "reliability, stock_note, buy_tip, suggestions (array of 2-3 short practical buyer checks), "
-        "cheaper_alternative_name, cheaper_alternative_price."
+        "Return strict JSON with keys: item_name, confidence, deal_tag (one of: 'Great Value', 'Fair Price', 'Check Deals'), "
+        "estimated_low, estimated_high, summary_paragraph (3-4 clear sentences on price, value, build quality, and condition), "
+        "reliability, stock_note, buy_tip, cheaper_alternative_name, cheaper_alternative_price."
     )
     contents: list = [prompt]
     if image_b64:
@@ -261,7 +255,7 @@ def analyze():
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
         tools=[types.Tool(google_search=types.GoogleSearch())] if enable_search else None,
-        max_output_tokens=680,
+        max_output_tokens=620,
     )
 
     try:
@@ -277,23 +271,18 @@ def analyze():
             "hub": hub_key,
             "item_name": text_query or "Photo scan (quota paused)",
             "confidence": "Rough Fallback",
+            "deal_tag": "Ballpark Range",
             "estimated_low": band_low,
             "estimated_high": band_high,
             "summary_paragraph": "AI quota paused, so here is the non-AI rough range, matching stores, and a cheaper alternative.",
             "reliability": "Check recent buyer reviews",
             "stock_note": "Use the store links below to check availability",
             "buy_tip": "Compare unit size before buying",
-            "suggestions": ["Double-check seller ratings.", "Compare multi-pack listings before checkout."],
             "cheaper_alternative": build_cheaper_alt(fallback_q, hub_key, currency),
             "nearby_stores": nearby,
         }), 200 if is_quota else 502
 
     item_name = parsed.get("item_name") or fallback_q
-    raw_suggestions = parsed.get("suggestions")
-    suggestions = raw_suggestions if isinstance(raw_suggestions, list) and raw_suggestions else [
-        "Verify exact fit/version before buying.",
-        "Check return policy for marketplace listings.",
-    ]
     result = {
         "quota_limited": False,
         "cached": False,
@@ -303,13 +292,13 @@ def analyze():
         "custom_niche": custom_niche,
         "item_name": item_name,
         "confidence": parsed.get("confidence") or "AI Estimate",
+        "deal_tag": parsed.get("deal_tag") or "Fair Price",
         "estimated_low": parsed.get("estimated_low"),
         "estimated_high": parsed.get("estimated_high"),
         "summary_paragraph": parsed.get("summary_paragraph") or "",
         "reliability": parsed.get("reliability") or "Standard",
         "stock_note": parsed.get("stock_note") or "Check local stock",
         "buy_tip": parsed.get("buy_tip") or "",
-        "suggestions": suggestions[:3],
         "cheaper_alternative_name": parsed.get("cheaper_alternative_name") or "",
         "cheaper_alternative_price": parsed.get("cheaper_alternative_price") or "",
         "cheaper_alternative": build_cheaper_alt(item_name, hub_key, currency, parsed),
@@ -434,34 +423,38 @@ HTML_PAGE = """<!doctype html>
     }
     .cam-controls .cta { width: auto; padding: 8px 16px; font-size: 14px; }
 
-    /* Readable, generous typography on results */
-    .res-title { font-size: 20px; font-weight: 850; }
-    .status { font-size: 13.5px; color: var(--muted); }
-    .price-hero { font-size: 28px; font-weight: 850; margin: 6px 0 8px; color: var(--accent); }
-    .para { font-size: 15.5px; line-height: 1.62; margin: 6px 0 12px; color: var(--text); }
+    /* Big readable words + deal badge */
+    .res-title { font-size: 21px; font-weight: 850; }
+    .status { font-size: 14px; color: var(--muted); }
+    .price-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 8px; }
+    .price-hero { font-size: 29px; font-weight: 850; color: var(--accent); }
+    .deal-pill {
+      font-size: 13px; font-weight: 800; padding: 5px 11px; border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+      border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
+      color: var(--text);
+    }
+    .para { font-size: 16px; line-height: 1.65; margin: 6px 0 12px; color: var(--text); }
     .chips-info { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 10px; }
-    .info-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
-    .sug-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
-    .sug-title { font-size: 13.5px; font-weight: 800; color: var(--accent); margin-bottom: 6px; }
-    .sug-list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.55; }
+    .info-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; line-height: 1.5; }
     .alt-box {
       background: color-mix(in srgb, var(--accent) 10%, var(--surface));
       border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
       border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
       display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
-      font-size: 14.5px;
+      font-size: 15px;
     }
 
-    /* Compact store links so words stay big and links stay understated */
+    /* Compact store links so words stay big and links stay small */
     .store-list { list-style: none; padding: 0; margin: 6px 0 12px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .store-item {
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
       background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px;
-      font-size: 12.5px;
+      font-size: 12px;
     }
-    .store-item a { font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .store-item a { font-size: 12px; font-weight: 600; color: var(--text); }
     .store-item a:hover { color: var(--accent); }
-    .store-meta { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+    .store-meta { font-size: 11px; color: var(--muted); white-space: nowrap; }
     a { color: var(--accent); text-decoration: none; font-weight: 700; }
     a:hover { text-decoration: underline; }
 
@@ -787,19 +780,21 @@ HTML_PAGE = """<!doctype html>
         return `<li class="store-item"><a href="${s.url}" target="_blank">${s.store}</a><span class="store-meta">${dist}${map}</span></li>`;
       }).join('');
       const alt = data.cheaper_alternative || {};
-      const sugs = (data.suggestions || []).map(x => `<li>${x}</li>`).join('');
+      const dealTag = data.deal_tag || 'Fair Price';
       document.getElementById('result').innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <strong class="res-title">${data.item_name || 'Item'}</strong>
           <span class="status">${data.hub || ''} · ${data.confidence || ''}${data.cached ? ' · cached' : ''}</span>
         </div>
-        <div class="price-hero">${formatRoughPrice(data)}</div>
+        <div class="price-row">
+          <div class="price-hero">${formatRoughPrice(data)}</div>
+          <span class="deal-pill">${dealTag}</span>
+        </div>
         <p class="para">${data.summary_paragraph || ''}</p>
         <div class="chips-info">
           <div class="info-box"><b>Reliability:</b> ${data.reliability || 'Check reviews'}</div>
           <div class="info-box"><b>Stock &amp; Tip:</b> ${data.stock_note || ''} ${data.buy_tip ? '· ' + data.buy_tip : ''}</div>
         </div>
-        ${sugs ? `<div class="sug-box"><div class="sug-title">Worth Checking Before Buying</div><ul class="sug-list">${sugs}</ul></div>` : ''}
         <div class="alt-box">
           <div><b>Cheaper alternative:</b> ${alt.name || 'Value swap'} <span class="status">(${alt.price || 'compare'})</span></div>
           ${alt.url ? `<a href="${alt.url}" target="_blank" style="font-size:13px">Compare</a>` : ''}
@@ -815,7 +810,7 @@ HTML_PAGE = """<!doctype html>
     function copySummary() {
       if (!lastResult || !lastResult.data) return;
       const d = lastResult.data;
-      const txt = `${d.item_name} — ${formatRoughPrice(d)}\n${d.summary_paragraph || ''}`;
+      const txt = `${d.item_name} — ${formatRoughPrice(d)} (${d.deal_tag || 'Fair Price'})\n${d.summary_paragraph || ''}`;
       navigator.clipboard?.writeText(txt).then(() => {
         document.getElementById('status').textContent = 'Summary copied.';
       });
