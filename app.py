@@ -1,522 +1,179 @@
-import base64
+import base64, hashlib, json, math, os, re, time
 from functools import lru_cache
-import hashlib
-import json
-import math
-import os
-import re
-import time
 from urllib.parse import quote_plus
 from flask import Flask, jsonify, render_template_string, request
 from google import genai
 from google.genai import types
 
 app = Flask(__name__)
+MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+TTL = int(os.environ.get("PRICESNAP_CACHE_TTL", "21600"))
+CACHE: dict[str, tuple[float, dict]] = {}
 
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
-CACHE_TTL_SECONDS = int(os.environ.get("PRICESNAP_CACHE_TTL", "21600"))
-_CACHE: dict[str, tuple[float, dict]] = {}
-
-STORE_HUBS = {
-    "pharmacy": [
-        ("Chemist Warehouse (AU)", -33.873, 151.207, "https://www.chemistwarehouse.com.au/search?searchtext={q}"),
-        ("Priceline Pharmacy (AU)", -33.871, 151.206, "https://www.priceline.com.au/search?q={q}"),
-        ("Coles Supermarket (AU)", None, None, "https://www.coles.com.au/search?q={q}"),
-        ("Woolworths (AU)", None, None, "https://www.woolworths.com.au/shop/search/products?searchTerm={q}"),
-    ],
-    "gunpla": [
-        ("Hobbyco (AU)", -33.873, 151.207, "https://www.hobbyco.com.au/search?q={q}"),
-        ("Frontline Hobbies (AU)", None, None, "https://www.frontlinehobbies.com.au/catalogsearch/result/?q={q}"),
-        ("Mecha Express (AU)", None, None, "https://mechaexpress.com/search?q={q}"),
-        ("Amazon AU (Online)", None, None, "https://www.amazon.com.au/s?k={q}"),
-    ],
-    "electronics": [
-        ("Jaycar (AU)", -33.874, 151.208, "https://www.jaycar.com.au/search?q={q}"),
-        ("Core Electronics (AU)", None, None, "https://core-electronics.com.au/catalogsearch/result/?q={q}"),
-        ("Altronics (AU)", None, None, "https://www.altronics.com.au/search/?q={q}"),
-        ("eBay AU (Online)", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
-    ],
-    "tech": [
-        ("JB Hi-Fi (AU)", -33.872, 151.206, "https://www.jbhifi.com.au/search?query={q}"),
-        ("Officeworks (AU)", -33.876, 151.205, "https://www.officeworks.com.au/shop/officeworks/search?q={q}"),
-        ("Amazon AU (Online)", None, None, "https://www.amazon.com.au/s?k={q}"),
-        ("eBay AU (Refurb/Used)", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
-    ],
-    "general": [
-        ("Google Shopping AU", None, None, "https://www.google.com/search?tbm=shop&q={q}"),
-        ("Amazon AU (Online)", None, None, "https://www.amazon.com.au/s?k={q}"),
-        ("eBay AU (Online)", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
-        ("Kmart AU Search", None, None, "https://www.kmart.com.au/search/?text={q}"),
-    ],
+HUBS = {
+    "pharmacy": [("Chemist Warehouse (AU)", -33.873, 151.207, "https://www.chemistwarehouse.com.au/search?searchtext={q}"), ("Priceline (AU)", -33.871, 151.206, "https://www.priceline.com.au/search?q={q}"), ("Coles (AU)", None, None, "https://www.coles.com.au/search?q={q}"), ("Woolworths (AU)", None, None, "https://www.woolworths.com.au/shop/search/products?searchTerm={q}")],
+    "gunpla": [("Hobbyco (AU)", -33.873, 151.207, "https://www.hobbyco.com.au/search?q={q}"), ("Frontline Hobbies (AU)", None, None, "https://www.frontlinehobbies.com.au/catalogsearch/result/?q={q}"), ("Mecha Express (AU)", None, None, "https://mechaexpress.com/search?q={q}"), ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}")],
+    "electronics": [("Jaycar (AU)", -33.874, 151.208, "https://www.jaycar.com.au/search?q={q}"), ("Core Electronics (AU)", None, None, "https://core-electronics.com.au/catalogsearch/result/?q={q}"), ("Altronics (AU)", None, None, "https://www.altronics.com.au/search/?q={q}"), ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}")],
+    "tech": [("JB Hi-Fi (AU)", -33.872, 151.206, "https://www.jbhifi.com.au/search?query={q}"), ("Officeworks (AU)", -33.876, 151.205, "https://www.officeworks.com.au/shop/officeworks/search?q={q}"), ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}"), ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}")],
+    "general": [("Google Shopping AU", None, None, "https://www.google.com/search?tbm=shop&q={q}"), ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}"), ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"), ("Kmart AU", None, None, "https://www.kmart.com.au/search/?text={q}")],
 }
+DEFAULTS = {"pharmacy": (8, "Generic / Store-brand", 5), "gunpla": (45, "Entry / HG kit bundle", 29), "electronics": (15, "Generic breakout pack", 9), "tech": (95, "Refurbished prev-gen", 75), "general": (12, "Plain everyday version", 7)}
+RES = {"pharmacy": re.compile(r"\b(balm|paw\s*paw|lip|cream|lotion|sunscreen|pharmacy|vitamin|ozanic|lucas)\b", re.I), "gunpla": re.compile(r"\b(gundam|gunpla|bandai|hg|rg|mg|pg|zaku|nippers)\b", re.I), "electronics": re.compile(r"\b(esp32|esp8266|arduino|resistor|led|breadboard|sensor|buzzer|pcb|solder)\b", re.I), "tech": re.compile(r"\b(iphone|ipad|macbook|laptop|headphones|earbuds|monitor|ssd|keyboard|mouse|switch)\b", re.I)}
 
-ROUGH_BANDS = {
-    "pharmacy": (8.0, "Typical chemist/grocery unit price."),
-    "gunpla": (45.0, "Typical retail kit price before shipping."),
-    "electronics": (15.0, "Typical single-unit module/board price."),
-    "tech": (95.0, "Typical baseline retail price."),
-    "general": (12.0, "Quick ballpark; run AI Estimate for a closer read."),
-}
+def detect_hub(text, cat):
+    cat = (cat or "general").lower()
+    if cat in HUBS and cat != "general": return cat
+    return next((k for k, r in RES.items() if r.search(text)), "general")
 
-PHARMACY_RE = re.compile(r"\b(balm|paw\s*paw|lip|cream|lotion|sunscreen|pharmacy|vitamin|shampoo|soap|skincare|ozanic|lucas)\b", re.I)
-GUNPLA_RE = re.compile(r"\b(gundam|gunpla|bandai|hg|rg|mg|pg|model\s*kit|zaku|nippers)\b", re.I)
-ELEC_RE = re.compile(r"\b(esp32|esp8266|arduino|resistor|led|breadboard|sensor|buzzer|pcb|multimeter|solder)\b", re.I)
-TECH_RE = re.compile(r"\b(iphone|ipad|macbook|laptop|headphones|earbuds|monitor|ssd|keyboard|mouse|console|switch)\b", re.I)
-
-
-def detect_hub(text: str, category: str) -> str:
-    cat = (category or "general").strip().lower()
-    if cat in ("gunpla", "electronics", "tech", "pharmacy"):
-        return cat
-    if PHARMACY_RE.search(text):
-        return "pharmacy"
-    if GUNPLA_RE.search(text):
-        return "gunpla"
-    if ELEC_RE.search(text):
-        return "electronics"
-    if TECH_RE.search(text):
-        return "tech"
-    return "general"
-
-
-def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    r = 6371.0
+def km(lat1, lon1, lat2, lon2):
     p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp = math.radians(lat2 - lat1)
-    dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return round(2 * r * math.asin(math.sqrt(a)), 1)
+    a = math.sin(math.radians(lat2 - lat1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return round(12742 * math.asin(math.sqrt(a)), 1)
 
+def price_str(val, curr, fallback):
+    if isinstance(val, (int, float)) and not isinstance(val, bool): n = float(val)
+    else:
+        m = re.search(r"(\d+(?:\.\d+)?)", str(val or "").replace(",", ""))
+        n = float(m.group(1)) if m else float(fallback)
+    return f"{curr} ${int(n) if n.is_integer() else round(n, 2)}"
 
-def build_nearby_stores(
-    query: str,
-    category: str,
-    custom_niche: str,
-    lat: float | None,
-    lng: float | None,
-) -> tuple[str, list[dict]]:
-    term = f"{query} {custom_niche}".strip() if custom_niche else query
-    hub_key = detect_hub(term, category)
-    q = quote_plus(term)
-    hubs = STORE_HUBS.get(hub_key, STORE_HUBS["general"])
-    has_coords = lat is not None and lng is not None
-    rows = []
-    for name, slat, slng, tpl in hubs:
-        if has_coords and slat is not None and slng is not None:
-            dist = haversine_km(lat, lng, slat, slng)
-            maps_url = f"https://www.google.com/maps/search/?api=1&query={quote_plus(name)}"
-        else:
-            dist = None
-            maps_url = None
-        rows.append({
-            "store": name,
-            "distance_km": dist,
-            "url": tpl.format(q=q),
-            "maps_url": maps_url,
-        })
-    rows.sort(key=lambda x: (x["distance_km"] is None, x["distance_km"] or 999999))
-    return hub_key, rows
+def stores_for(query, cat, niche, lat, lng):
+    term = f"{query} {niche}".strip() if niche else query
+    hub = detect_hub(term, cat)
+    q, rows = quote_plus(term), []
+    for name, slat, slng, tpl in HUBS[hub]:
+        d = km(lat, lng, slat, slng) if (lat is not None and lng is not None and slat is not None) else None
+        rows.append({"store": name, "distance_km": d, "url": tpl.format(q=q), "maps_url": f"https://www.google.com/maps/search/?api=1&query={quote_plus(name)}" if d is not None else None})
+    rows.sort(key=lambda x: (x["distance_km"] is None, x["distance_km"] or 9e9))
+    return hub, rows
 
-
-def _clean_exact_price(val, currency: str, fallback_num: float | None = None) -> str:
-    if isinstance(val, (int, float)) and not isinstance(val, bool):
-        num = float(val)
-        return f"{currency} ${int(num) if num.is_integer() else round(num, 2)}"
-    if isinstance(val, str):
-        m = re.search(r"(\d+(?:\.\d+)?)", val.replace(",", ""))
-        if m:
-            num = float(m.group(1))
-            return f"{currency} ${int(num) if num.is_integer() else round(num, 2)}"
-    if fallback_num is not None:
-        return f"{currency} ${int(fallback_num) if float(fallback_num).is_integer() else round(float(fallback_num), 2)}"
-    return f"{currency} $0"
-
-
-def build_cheaper_alt(item_name: str, hub_key: str, currency: str, parsed: dict | None = None) -> dict:
-    parsed = parsed or {}
-    alt_name = (parsed.get("cheaper_alternative_name") or "").strip()
-    alt_price_raw = parsed.get("cheaper_alternative_price")
-    defaults = {
-        "pharmacy": ("Generic / Store-brand equivalent", 5.0),
-        "gunpla": ("Entry / HG kit bundle", 29.0),
-        "electronics": ("Generic breakout pack", 9.0),
-        "tech": ("Refurbished previous-gen model", 75.0),
-        "general": ("Generic value version", 7.0),
-    }
-    def_name, def_price = defaults.get(hub_key, defaults["general"])
-    if not alt_name:
-        alt_name = def_name
-    price_str = _clean_exact_price(alt_price_raw, currency, def_price)
-    q = quote_plus(f"{alt_name} {currency}")
-    return {
-        "name": alt_name,
-        "price": price_str,
-        "url": f"https://www.google.com/search?tbm=shop&q={q}",
-    }
-
+def alt_for(hub, curr, parsed):
+    def_price, def_name, def_alt_price = DEFAULTS[hub]
+    name = (parsed.get("cheaper_alternative_name") or def_name).strip()
+    return {"name": name, "price": price_str(parsed.get("cheaper_alternative_price"), curr, def_alt_price), "url": f"https://www.google.com/search?tbm=shop&q={quote_plus(name + ' ' + curr)}", "default_price": def_price}
 
 @lru_cache(maxsize=1)
-def get_client() -> genai.Client:
-    api_key = os.environ.get("GEMINI_API_KEY")
-    return genai.Client(api_key=api_key) if api_key else genai.Client()
+def client():
+    k = os.environ.get("GEMINI_API_KEY")
+    return genai.Client(api_key=k) if k else genai.Client()
 
-
-def _parse_optional_coord(val) -> float | None:
-    if val is None or val == "":
-        return None
-    try:
-        return float(val)
-    except (TypeError, ValueError):
-        return None
-
+def opt_float(v):
+    try: return float(v) if v not in (None, "") else None
+    except (TypeError, ValueError): return None
 
 @app.post("/api/lookup")
 def lookup():
-    data = request.get_json(silent=True) or {}
-    category = (data.get("category") or "general").strip().lower()
-    custom_niche = (data.get("custom_niche") or "").strip()[:60]
-    text_query = (data.get("query") or "").strip()[:160]
-    has_photo = bool(data.get("has_photo"))
-    currency = (data.get("currency") or "AUD").strip().upper()
-    lat = _parse_optional_coord(data.get("lat"))
-    lng = _parse_optional_coord(data.get("lng"))
-
-    if not text_query and not has_photo:
-        return jsonify({"error": "Type an item name or snap a photo first."}), 400
-
-    label = text_query or "Photo item (tap AI Estimate to ID)"
-    cache_key = hashlib.sha256(
-        f"core|{category}|{custom_niche.lower()}|{label.lower()}|{currency}".encode()
-    ).hexdigest()
-    cached = _CACHE.get(cache_key)
-    hub_key, stores = build_nearby_stores(label, category, custom_niche, lat, lng)
-    item_name = (cached[1].get("item_name") if cached else label)
-    band_price, band_note = ROUGH_BANDS.get(hub_key, ROUGH_BANDS["general"])
-
-    exact_price = (
-        cached[1].get("exact_price")
-        if cached and cached[1].get("exact_price")
-        else _clean_exact_price(band_price, currency)
-    )
-
-    return jsonify({
-        "mode": "core",
-        "currency": currency,
-        "hub": hub_key,
-        "cached": bool(cached and (time.time() - cached[0]) < CACHE_TTL_SECONDS),
-        "category": category,
-        "custom_niche": custom_niche,
-        "item_name": item_name,
-        "confidence": "Quick Check",
-        "deal_tag": cached[1].get("deal_tag") if cached else "Rough Price",
-        "exact_price": exact_price,
-        "summary_paragraph": (
-            cached[1].get("summary_paragraph")
-            if cached and cached[1].get("summary_paragraph")
-            else f"{band_note} Routed to {hub_key} stores."
-        ),
-        "specs_fit": (
-            cached[1].get("specs_fit")
-            if cached and cached[1].get("specs_fit")
-            else "Used for everyday retail comparison; confirm model/size before buying."
-        ),
-        "reliability": cached[1].get("reliability") if cached else "Check buyer reviews",
-        "stock_note": cached[1].get("stock_note") if cached else "Verify stock via links",
-        "cheaper_alternative": build_cheaper_alt(item_name, hub_key, currency, cached[1] if cached else None),
-        "nearby_stores": stores,
-    })
-
+    d = request.get_json(silent=True) or {}
+    q = (d.get("query") or "").strip()[:160]
+    if not q and not d.get("has_photo"): return jsonify({"error": "Type an item name or snap a photo first."}), 400
+    cat, niche, curr = (d.get("category") or "general").lower(), (d.get("custom_niche") or "").strip()[:60], (d.get("currency") or "AUD").upper()
+    label = q or "Photo item (tap AI Estimate)"
+    hub, stores = stores_for(label, cat, niche, opt_float(d.get("lat")), opt_float(d.get("lng")))
+    cached = CACHE.get(hashlib.sha256(f"{cat}|{niche.lower()}|{label.lower()}|{curr}".encode()).hexdigest())
+    p = cached[1] if cached else {}
+    return jsonify({"hub": hub, "cached": bool(cached and time.time() - cached[0] < TTL), "item_name": p.get("item_name") or label, "confidence": "Quick Check", "deal_tag": p.get("deal_tag") or "Store Match", "exact_price": p.get("exact_price") or price_str(DEFAULTS[hub][0], curr, DEFAULTS[hub][0]), "summary_paragraph": p.get("summary_paragraph") or f"Routed {label} to {hub} stores. Open a link below to compare live stock and reviews.", "specs_fit": p.get("specs_fit") or "Check product details for materials, dimensions, and compatibility.", "notes": p.get("notes") or ["Check recent buyer reviews.", "Compare pickup vs shipping."], "cheaper_alternative": alt_for(hub, curr, p), "nearby_stores": stores})
 
 @app.post("/api/analyze")
 def analyze():
-    data = request.get_json(silent=True) or {}
-    category = (data.get("category") or "general").strip().lower()
-    custom_niche = (data.get("custom_niche") or "").strip()[:60]
-    text_query = (data.get("query") or "").strip()[:160]
-    image_b64 = (data.get("image_base64") or "").strip()
-    currency = (data.get("currency") or "AUD").strip().upper()
-    enable_search = bool(data.get("enable_search", False))
-    lat = _parse_optional_coord(data.get("lat"))
-    lng = _parse_optional_coord(data.get("lng"))
-
-    if not text_query and not image_b64:
-        return jsonify({"error": "Snap a photo or type an item first."}), 400
-
-    img_hash = hashlib.sha256(image_b64.encode("utf-8")).hexdigest()[:16] if image_b64 else "noimg"
-    cache_key = hashlib.sha256(
-        f"{category}|{custom_niche.lower()}|{text_query.lower()}|{currency}|{img_hash}".encode()
-    ).hexdigest()
-
-    cached = _CACHE.get(cache_key)
-    if cached and (time.time() - cached[0]) < CACHE_TTL_SECONDS:
-        payload = dict(cached[1])
-        payload["cached"] = True
-        hub_key, stores = build_nearby_stores(
-            payload.get("item_name") or text_query or category, category, custom_niche, lat, lng
-        )
-        payload["hub"] = hub_key
-        payload["nearby_stores"] = stores
-        payload["cheaper_alternative"] = build_cheaper_alt(
-            payload.get("item_name") or text_query, hub_key, currency, payload
-        )
-        return jsonify(payload)
-
-    fallback_q = text_query or f"{category} item"
-    hub_key, nearby = build_nearby_stores(fallback_q, category, custom_niche, lat, lng)
-    band_price, _ = ROUGH_BANDS.get(hub_key, ROUGH_BANDS["general"])
-
-    prompt = (
-        f"PriceSnap concise check ({currency}, hub={hub_key}, niche={custom_niche or 'none'}). "
-        f"Item: {text_query or 'photo'}. Return strict JSON with: "
-        "item_name, confidence, deal_tag (Great Value|Fair Price|Pricey), "
-        "exact_price (single number), summary_paragraph (2 short sentences), "
-        "specs_fit (1 sentence: materials/what it's used for & fit), "
-        "reliability (short), stock_note (short), "
-        "cheaper_alternative_name, cheaper_alternative_price (single number)."
-    )
-    contents: list = [prompt]
-    if image_b64:
-        clean = image_b64.split(",", 1)[-1]
-        contents.append(types.Part.from_bytes(data=base64.b64decode(clean), mime_type="image/jpeg"))
-
-    config = types.GenerateContentConfig(
-        response_mime_type="application/json",
-        tools=[types.Tool(google_search=types.GoogleSearch())] if enable_search else None,
-        max_output_tokens=360,
-    )
-
+    d = request.get_json(silent=True) or {}
+    q, img = (d.get("query") or "").strip()[:160], (d.get("image_base64") or "").strip()
+    if not q and not img: return jsonify({"error": "Snap a photo or type an item first."}), 400
+    cat, niche, curr = (d.get("category") or "general").lower(), (d.get("custom_niche") or "").strip()[:60], (d.get("currency") or "AUD").upper()
+    key = hashlib.sha256(f"{cat}|{niche.lower()}|{q.lower()}|{curr}|{hashlib.sha256(img.encode()).hexdigest()[:16] if img else 'noimg'}".encode()).hexdigest()
+    hub, stores = stores_for(q or cat, cat, niche, opt_float(d.get("lat")), opt_float(d.get("lng")))
+    hit = CACHE.get(key)
+    if hit and time.time() - hit[0] < TTL:
+        out = dict(hit[1]); out.update({"cached": True, "hub": hub, "nearby_stores": stores})
+        return jsonify(out)
+    prompt = f"PriceSnap ({curr}, hub={hub}, niche={niche or 'none'}). Item: {q or 'photo'}. Strict JSON: item_name, confidence, deal_tag (Great Value|Fair Price|Pricey), exact_price (number), summary_paragraph (3 sentences), specs_fit (2 sentences on materials/use/fit), notes (2-3 strings), cheaper_alternative_name, cheaper_alternative_price (number)."
+    contents = [prompt] + ([types.Part.from_bytes(data=base64.b64decode(img.split(",", 1)[-1]), mime_type="image/jpeg")] if img else [])
     try:
-        resp = get_client().models.generate_content(model=GEMINI_MODEL, contents=contents, config=config)
-        parsed = json.loads(resp.text or "{}")
-    except Exception as exc:
-        msg = str(exc)
-        is_quota = "429" in msg or "RESOURCE_EXHAUSTED" in msg
-        return jsonify({
-            "quota_limited": is_quota,
-            "cached": False,
-            "currency": currency,
-            "hub": hub_key,
-            "item_name": text_query or "Photo scan (AI paused)",
-            "confidence": "Fallback",
-            "deal_tag": "Rough Price",
-            "exact_price": _clean_exact_price(band_price, currency),
-            "summary_paragraph": "AI quota hit; using quick store routing instead.",
-            "specs_fit": "Check product label for material and fit.",
-            "reliability": "Check buyer reviews",
-            "stock_note": "Verify via store links",
-            "cheaper_alternative": build_cheaper_alt(fallback_q, hub_key, currency),
-            "nearby_stores": nearby,
-        }), 200 if is_quota else 502
+        resp = client().models.generate_content(model=MODEL, contents=contents, config=types.GenerateContentConfig(response_mime_type="application/json", tools=[types.Tool(google_search=types.GoogleSearch())] if d.get("enable_search") else None, max_output_tokens=560))
+        p = json.loads(resp.text or "{}")
+    except Exception as e:
+        quota = "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e)
+        return jsonify({"quota_limited": quota, "cached": False, "hub": hub, "item_name": q or "Photo scan (AI paused)", "confidence": "Fallback", "deal_tag": "Store Match", "exact_price": price_str(DEFAULTS[hub][0], curr, DEFAULTS[hub][0]), "summary_paragraph": "AI quota is paused; store links are still ready.", "specs_fit": "Check listing for materials and fit.", "notes": ["Review buyer feedback.", "Compare pickup vs delivery."], "cheaper_alternative": alt_for(hub, curr, {}), "nearby_stores": stores}), 200 if quota else 502
+    name = p.get("item_name") or q or f"{cat} item"
+    res = {"quota_limited": False, "cached": False, "hub": hub, "item_name": name, "confidence": p.get("confidence") or "AI Estimate", "deal_tag": p.get("deal_tag") or "Fair Price", "exact_price": price_str(p.get("exact_price"), curr, DEFAULTS[hub][0]), "summary_paragraph": p.get("summary_paragraph") or "", "specs_fit": p.get("specs_fit") or "Standard build and fit.", "notes": (p.get("notes") if isinstance(p.get("notes"), list) else ["Check buyer reviews."])[:3], "cheaper_alternative": alt_for(hub, curr, p), "nearby_stores": stores}
+    CACHE[key] = (time.time(), res)
+    return jsonify(res)
 
-    item_name = parsed.get("item_name") or fallback_q
-    exact_price = _clean_exact_price(parsed.get("exact_price"), currency, band_price)
-    result = {
-        "quota_limited": False,
-        "cached": False,
-        "currency": currency,
-        "hub": hub_key,
-        "category": category,
-        "custom_niche": custom_niche,
-        "item_name": item_name,
-        "confidence": parsed.get("confidence") or "AI Estimate",
-        "deal_tag": parsed.get("deal_tag") or "Fair Price",
-        "exact_price": exact_price,
-        "summary_paragraph": parsed.get("summary_paragraph") or "",
-        "specs_fit": parsed.get("specs_fit") or "Standard build and fit.",
-        "reliability": parsed.get("reliability") or "Standard",
-        "stock_note": parsed.get("stock_note") or "Check local stock",
-        "cheaper_alternative_name": parsed.get("cheaper_alternative_name") or "",
-        "cheaper_alternative_price": parsed.get("cheaper_alternative_price") or "",
-        "cheaper_alternative": build_cheaper_alt(item_name, hub_key, currency, parsed),
-        "nearby_stores": nearby,
-    }
-    _CACHE[cache_key] = (time.time(), result)
-    return jsonify(result)
+HTML = """<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>PriceSnap</title><style>
+:root{--bg:#070a10;--card:#0f1522;--surface:#151d2e;--border:#24314a;--accent:#38bdf8;--accent-2:#818cf8;--ink:#04121f;--text:#f3f7ff;--muted:#9cb0ce;--radius:16px;--pad:18px}
+body[data-theme="daylight"]{--bg:#edf2f8;--card:#fff;--surface:#f4f7fc;--border:#d5dfec;--text:#0f172a;--muted:#5a6980}
+body[data-theme="amber"]{--bg:#120e0a;--card:#1b1510;--surface:#251d16;--border:#3c2f23;--text:#fbf6ef;--muted:#c2b19b}
+body[data-theme="mint"]{--bg:#091412;--card:#10201d;--surface:#162b27;--border:#254640;--text:#ebfdf8;--muted:#94c4b8}
+body.compact{--pad:13px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{min-height:100dvh;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;background:var(--bg);color:var(--text);padding:14px 16px;display:flex;flex-direction:column;font-size:15.5px}
+.wrap{width:100%;flex:1;display:flex;flex-direction:column;gap:12px;margin:0 auto}
+body[data-layout="phone"] .wrap{max-width:560px}
+.welcome{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+.welcome-inner{max-width:620px;display:flex;flex-direction:column;align-items:center;gap:16px}
+.welcome-title{margin:0;font-size:clamp(34px,6vw,52px);line-height:1.06;font-weight:900}
+.start-btn{padding:14px 32px;font-size:17px;font-weight:850;border:none;border-radius:999px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--ink);cursor:pointer}
+.header,.topbar,.meta-bar,.res-head,.alt-line{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.brand,.controls-row,.price-row,.action-strip{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--ink);display:grid;place-items:center;font-weight:900}
+.title{margin:0;font-size:22px;font-weight:850}
+.seg{display:inline-flex;background:var(--card);border:1px solid var(--border);border-radius:999px;padding:3px;gap:2px}
+.seg button{background:none;border:none;color:var(--muted);padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700}
+.seg button.active{background:var(--surface);color:var(--text)}
+.main-grid{display:grid;grid-template-columns:1fr;gap:14px;flex:1;min-height:0}
+body[data-layout="laptop"] .main-grid{grid-template-columns:minmax(0,.98fr) minmax(0,1.18fr)}
+.box,.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:var(--pad);display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.stage{position:relative;flex:1;min-height:230px;border:2px dashed color-mix(in srgb,var(--accent) 60%,var(--border));border-radius:calc(var(--radius) - 4px);background:var(--surface);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px;cursor:pointer}
+.stage:fullscreen,.stage:-webkit-full-screen,.stage.cam-fake-fs{position:fixed;inset:0;width:100vw;height:100dvh;z-index:9999;border-radius:0;border:none;background:#000}
+body[data-layout="phone"] .stage{min-height:190px;max-height:250px}
+.stage.live{cursor:default;padding:0;border-style:solid;border-color:var(--accent)}
+.stage video,.stage img.stage-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+.stage.live video,.stage.has-photo img.stage-photo{display:block}
+.stage.live .stage-placeholder{display:none}
+.stage.has-photo .stage-placeholder{position:relative;z-index:2;background:rgba(7,10,16,.72);padding:10px 14px;border-radius:12px}
+.cam-controls{display:none;position:absolute;left:12px;right:12px;bottom:16px;z-index:3;justify-content:center;gap:8px;flex-wrap:wrap}
+.stage.live .cam-controls{display:flex}
+input,select,button{font-family:inherit;font-size:13.5px;border-radius:calc(var(--radius) - 6px);border:1px solid var(--border);background:var(--surface);color:var(--text);padding:9px 12px;outline:none}
+button{cursor:pointer;font-weight:700}
+button:hover,button.active-btn{border-color:var(--accent)}
+button.active-btn{background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
+.row-3,.custom-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.custom-grid{grid-template-columns:repeat(2,1fr);margin:8px 0}
+.custom-field{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;font-size:13px}
+.cta{width:100%;padding:12px 16px;font-size:15.5px;font-weight:850;border:none;border-radius:calc(var(--radius) - 5px);background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--ink)}
+.cam-controls .cta{width:auto;padding:9px 16px;font-size:14px}
+.status,.muted{font-size:13.5px;color:var(--muted)}
+.price-hero{font-size:28px;font-weight:900;color:var(--accent)}
+.deal-pill{font-size:13px;font-weight:800;padding:5px 12px;border-radius:999px;background:color-mix(in srgb,var(--accent) 18%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 55%,var(--border))}
+.para{font-size:15.5px;line-height:1.68;margin:0}
+.spec-strip{border-left:3px solid var(--accent);padding:4px 0 4px 14px;font-size:14.5px;line-height:1.6}
+.notes-list{margin:0;padding-left:20px;font-size:14.5px;line-height:1.6;color:var(--muted)}
+.alt-line{padding-top:8px;border-top:1px solid var(--border);font-size:15px}
+.store-links{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.store-link-btn{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 15px;border-radius:12px;background:var(--surface);border:1px solid var(--border);color:var(--text);text-decoration:none;font-size:15px;font-weight:800}
+.store-link-btn:hover{border-color:var(--accent);color:var(--accent)}
+a{color:var(--accent);text-decoration:none;font-weight:700}
+.action-strip{margin-top:auto}
+.empty-result{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:28px 16px}
+@media(max-width:780px){body[data-layout="laptop"] .main-grid{grid-template-columns:1fr}.custom-grid,.store-links,.row-3{grid-template-columns:1fr}}
+</style></head>
+<body data-theme="obsidian" data-layout="laptop"><div class="wrap">
+  <div id="view-welcome" class="welcome"><div class="welcome-inner">
+    <div class="muted">PriceSnap</div>
+    <h1 class="welcome-title">Welcome to PriceSnap</h1>
+    <p class="muted" style="font-size:17px;line-height:1.65;margin:0">Snap any item, open the camera fullscreen, check exact pricing, specs &amp; fit, and jump straight into store links.</p>
+    <button class="start-btn" onclick="enterApp()">Start</button>
+  </div></div>
 
-
-HTML_PAGE = """<!doctype html>
-<html lang="en">
-<head>
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>PriceSnap</title>
-  <style>
-    :root {
-      --bg: #070a10;
-      --card: #0f1522;
-      --surface: #151d2e;
-      --border: #24314a;
-      --accent: #38bdf8;
-      --accent-2: #818cf8;
-      --accent-ink: #04121f;
-      --text: #f3f7ff;
-      --muted: #9cb0ce;
-      --radius: 16px;
-      --pad: 16px;
-    }
-    body[data-theme="daylight"] {
-      --bg: #edf2f8; --card: #ffffff; --surface: #f4f7fc;
-      --border: #d5dfec; --text: #0f172a; --muted: #5a6980;
-    }
-    body[data-theme="amber"] {
-      --bg: #120e0a; --card: #1b1510; --surface: #251d16;
-      --border: #3c2f23; --text: #fbf6ef; --muted: #c2b19b;
-    }
-    body[data-theme="mint"] {
-      --bg: #091412; --card: #10201d; --surface: #162b27;
-      --border: #254640; --text: #ebfdf8; --muted: #94c4b8;
-    }
-    body.compact { --pad: 12px; }
-    * { box-sizing: border-box; min-width: 0; }
-    html, body { height: 100%; margin: 0; }
-    body {
-      min-height: 100dvh;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding: 12px 14px;
-      display: flex;
-      flex-direction: column;
-      font-size: 15px;
-    }
-    :fullscreen body, :-webkit-full-screen body { width: 100vw; height: 100dvh; padding: 12px 16px; }
-
-    .wrap { width: 100%; flex: 1; display: flex; flex-direction: column; gap: 10px; margin: 0 auto; }
-    body[data-layout="phone"] .wrap { max-width: 540px; }
-    body[data-layout="laptop"] .wrap { max-width: 100%; }
-
-    .header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .logo {
-      width: 34px; height: 34px; border-radius: 10px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: var(--accent-ink); display: grid; place-items: center; font-weight: 900; font-size: 17px;
-    }
-    .title { margin: 0; font-size: 21px; font-weight: 850; letter-spacing: -0.03em; }
-    .controls-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .seg { display: inline-flex; background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 3px; gap: 2px; }
-    .seg button { background: transparent; border: none; color: var(--muted); padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
-    .seg button.active { background: var(--surface); color: var(--text); }
-
-    .main-grid { display: grid; grid-template-columns: 1fr; gap: 12px; flex: 1; min-height: 0; }
-    body[data-layout="laptop"] .main-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: stretch; }
-
-    .box, .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: var(--pad);
-      display: flex; flex-direction: column; gap: 10px; overflow: hidden;
-    }
-
-    .stage {
-      position: relative; width: 100%; flex: 1; min-height: 220px;
-      border: 2px dashed color-mix(in srgb, var(--accent) 60%, var(--border));
-      border-radius: calc(var(--radius) - 4px); background: var(--surface);
-      overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      text-align: center; padding: 16px; cursor: pointer;
-    }
-    .stage:fullscreen, .stage:-webkit-full-screen {
-      width: 100vw; height: 100vh; border-radius: 0; border: none; background: #000;
-    }
-    body[data-layout="phone"] .stage { min-height: 190px; max-height: 250px; }
-    .stage.drag { border-color: var(--accent); }
-    .stage.live { cursor: default; padding: 0; border-style: solid; border-color: var(--accent); }
-    .stage video, .stage img.stage-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
-    .stage.live video { display: block; }
-    .stage.has-photo img.stage-photo { display: block; }
-    .stage-overlay { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-    .stage.live .stage-placeholder { display: none; }
-    .stage.has-photo .stage-placeholder { background: rgba(7, 10, 16, 0.72); padding: 10px 14px; border-radius: 12px; backdrop-filter: blur(6px); }
-    .cam-controls { display: none; position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 3; justify-content: center; gap: 8px; flex-wrap: wrap; }
-    .stage.live .cam-controls { display: flex; }
-    .drop-title { font-size: 18px; font-weight: 800; }
-    .drop-sub { font-size: 13.5px; color: var(--muted); }
-
-    input[type="text"], input[type="color"], select, button {
-      font-family: inherit; font-size: 13.5px; border-radius: calc(var(--radius) - 6px);
-      border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 9px 12px; outline: none;
-    }
-    input[type="text"]:focus, select:focus { border-color: var(--accent); }
-    .item-input { width: 100%; }
-    .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    button { cursor: pointer; font-weight: 700; }
-    button:hover { border-color: var(--accent); }
-    button.active-btn { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
-    .btn-cam { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
-    .cta {
-      width: 100%; padding: 11px 15px; font-size: 15.5px; font-weight: 850; border: none;
-      border-radius: calc(var(--radius) - 5px);
-      background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink);
-    }
-    .cam-controls .cta { width: auto; padding: 8px 15px; font-size: 13.5px; }
-
-    .res-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-    .res-title { font-size: 20px; font-weight: 850; }
-    .status { font-size: 13px; color: var(--muted); }
-    .price-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .price-hero { font-size: 30px; font-weight: 850; color: var(--accent); letter-spacing: -0.02em; }
-    .deal-pill {
-      font-size: 12.5px; font-weight: 800; padding: 4px 10px; border-radius: 999px;
-      background: color-mix(in srgb, var(--accent) 18%, var(--surface));
-      border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
-    }
-    .para { font-size: 15px; line-height: 1.55; margin: 0; color: var(--text); }
-    .spec-box {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 12px; padding: 10px 12px; font-size: 13.5px; line-height: 1.45;
-    }
-    .chips-info { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-    .info-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
-    .alt-box {
-      background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-      border-radius: 12px; padding: 10px 12px;
-      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
-      font-size: 14px;
-    }
-
-    .store-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
-    .store-item {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px;
-      font-size: 12px;
-    }
-    .store-item a { font-size: 12px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .store-item a:hover { color: var(--accent); }
-    .store-meta { font-size: 11px; color: var(--muted); white-space: nowrap; }
-    a { color: var(--accent); text-decoration: none; font-weight: 700; }
-    a:hover { text-decoration: underline; }
-
-    .meta-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
-    .custom-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0; }
-    .custom-field { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
-    .action-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
-    .empty-result {
-      flex: 1; display: flex; align-items: center; justify-content: center;
-      text-align: center; color: var(--muted); font-size: 14.5px;
-      border: 1px dashed var(--border); border-radius: 12px; padding: 24px;
-    }
-    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    @media (max-width: 780px) {
-      body[data-layout="laptop"] .main-grid { grid-template-columns: 1fr; }
-      .custom-grid, .chips-info, .store-list { grid-template-columns: 1fr; }
-    }
-  </style>
-</head>
-<body data-theme="obsidian" data-layout="laptop">
-  <div class="wrap">
+  <div id="app-shell" style="display:none;flex:1;flex-direction:column;gap:12px;min-height:0">
     <div class="header">
       <div class="brand"><div class="logo">P</div><h1 class="title">PriceSnap</h1></div>
       <div class="controls-row">
-        <select id="currency" aria-label="Currency">
-          <option value="AUD">AUD</option>
-          <option value="USD">USD</option>
-        </select>
-        <div class="seg" role="group" aria-label="View mode">
-          <button id="modePhone" onclick="setLayout('phone')">Phone</button>
-          <button id="modeLaptop" class="active" onclick="setLayout('laptop')">Laptop</button>
-        </div>
-        <button type="button" id="fsBtn" onclick="toggleFullscreen()">Fullscreen</button>
-        <button type="button" onclick="openView('customize')">Customize</button>
-        <button type="button" id="histBtn" onclick="openView('history')">History (0)</button>
+        <button onclick="openWelcome()">Welcome</button>
+        <select id="currency"><option value="AUD">AUD</option><option value="USD">USD</option></select>
+        <div class="seg"><button id="modePhone" onclick="setLayout('phone')">Phone</button><button id="modeLaptop" class="active" onclick="setLayout('laptop')">Laptop</button></div>
+        <button onclick="openView('customize')">Customize</button>
+        <button id="histBtn" onclick="openView('history')">History (0)</button>
       </div>
     </div>
 
@@ -525,343 +182,85 @@ HTML_PAGE = """<!doctype html>
         <div id="stage" class="stage" onclick="onStageClick()">
           <video id="camVideo" autoplay playsinline muted></video>
           <img id="stagePhoto" class="stage-photo" alt="Selected item">
-          <div class="stage-overlay stage-placeholder">
-            <div class="drop-title" id="stageTitle">Drag &amp; Drop Any Photo</div>
-            <div class="drop-sub" id="stageSub">Tap to upload or open Camera inside the box</div>
-          </div>
+          <div class="stage-placeholder"><div style="font-size:18px;font-weight:800" id="stageTitle">Drag &amp; Drop Any Photo</div><div class="muted" id="stageSub">Tap to upload or open Camera</div></div>
           <div class="cam-controls" onclick="event.stopPropagation()">
-            <button type="button" class="cta" onclick="captureFrame()">Snap</button>
-            <button type="button" onclick="switchFacing()">Flip</button>
-            <button type="button" id="camFsBtn" onclick="toggleCameraFullscreen()">Fullscreen Cam</button>
-            <button type="button" onclick="closeCamera()">Close</button>
+            <button class="cta" onclick="captureFrame()">Snap</button>
+            <button onclick="switchFacing()">Flip</button>
+            <button id="camFsBtn" onclick="toggleCamFS()">Fullscreen Cam</button>
+            <button onclick="closeCamera()">Close</button>
           </div>
         </div>
-
-        <input id="photoUpload" type="file" accept="image/*" style="display:none" onchange="handleFile(this.files[0], 'upload')">
-        <input id="photoCamera" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleFile(this.files[0], 'camera')">
-        <input id="query" class="item-input" type="text" placeholder="Item name (e.g., Ozanic Paw Paw Balm 25g, RG Nu Gundam)...">
-
-        <div class="row-3">
-          <button type="button" class="btn-cam" onclick="openCamera()">Camera</button>
-          <button type="button" onclick="pickUpload()">Upload</button>
-          <button type="button" onclick="clearAll()">Clear</button>
-        </div>
-
-        <button type="button" class="cta" onclick="snapAndCheck(false)">Snap &amp; Check</button>
+        <input id="photoUpload" type="file" accept="image/*" style="display:none" onchange="handleFile(this.files[0])">
+        <input id="query" type="text" placeholder="Item name (e.g., Ozanic Paw Paw Balm 25g, RG Nu Gundam)...">
+        <div class="row-3"><button onclick="openCamera()">Camera</button><button onclick="pickUpload()">Upload</button><button onclick="clearAll()">Clear</button></div>
+        <button class="cta" onclick="snapAndCheck(false)">Snap &amp; Check</button>
         <div id="status" class="status"></div>
-
-        <div class="meta-bar">
-          <span id="locText">Location not set</span>
-          <span>
-            <select id="category" style="padding:5px 9px;font-size:12.5px">
-              <option value="general">Auto Hub</option>
-              <option value="pharmacy">Pharmacy</option>
-              <option value="gunpla">Gunpla</option>
-              <option value="electronics">Electronics</option>
-              <option value="tech">Tech</option>
-            </select>
-            <button type="button" style="padding:5px 9px;font-size:12.5px" onclick="requestGPS(true)">GPS</button>
-          </span>
-        </div>
+        <div class="meta-bar"><span id="locText">Location not set</span><span>
+          <select id="category" style="padding:5px 9px"><option value="general">Auto Hub</option><option value="pharmacy">Pharmacy</option><option value="gunpla">Gunpla</option><option value="electronics">Electronics</option><option value="tech">Tech</option></select>
+          <button style="padding:5px 9px" onclick="requestGPS(true)">GPS</button>
+        </span></div>
       </div>
-
-      <div id="result" class="card">
-        <div class="empty-result">Results, exact price, specs/fit, cheaper alternative &amp; stores appear here.</div>
-      </div>
+      <div id="result" class="card"><div class="empty-result">Results, exact price, specs &amp; fit, cheaper swap, and store links appear here.</div></div>
     </div>
 
-    <div id="view-history" class="box" style="display:none">
-      <div class="topbar"><strong>History</strong><button onclick="openView('scan')">Back</button></div>
-      <div id="historyList" class="status">No scans yet.</div>
-    </div>
-
+    <div id="view-history" class="box" style="display:none"><div class="topbar"><strong>History</strong><button onclick="openView('scan')">Back</button></div><div id="historyList" class="status">No scans yet.</div></div>
     <div id="view-customize" class="box" style="display:none">
-      <div class="topbar"><strong>Customize Studio</strong><button onclick="openView('scan')">Back</button></div>
-      <div class="row-3">
-        <button onclick="setTheme('obsidian')">Obsidian</button>
-        <button onclick="setTheme('daylight')">Daylight</button>
-        <button onclick="setTheme('amber')">Amber</button>
-      </div>
-      <div class="row-3">
-        <button onclick="setTheme('mint')">Mint</button>
-        <button onclick="resetCustom()">Reset Defaults</button>
-        <button onclick="openView('scan')">Done</button>
-      </div>
+      <div class="topbar"><strong>Customize</strong><button onclick="openView('scan')">Back</button></div>
+      <div class="row-3"><button onclick="setTheme('obsidian')">Obsidian</button><button onclick="setTheme('daylight')">Daylight</button><button onclick="setTheme('amber')">Amber</button></div>
+      <div class="row-3"><button onclick="setTheme('mint')">Mint</button><button onclick="resetCustom()">Reset</button><button onclick="openView('scan')">Done</button></div>
       <div class="custom-grid">
-        <div class="custom-field"><span>Accent Color</span><input id="accentPicker" type="color" value="#38bdf8" onchange="setAccent(this.value)" style="padding:2px;width:44px;height:30px"></div>
+        <div class="custom-field"><span>Accent</span><input id="accentPicker" type="color" value="#38bdf8" onchange="setAccent(this.value)" style="padding:2px;width:44px;height:30px"></div>
         <div class="custom-field"><span>Corners</span><input id="radiusRange" type="range" min="10" max="28" value="16" oninput="setRadius(this.value)"></div>
-        <label class="custom-field"><span>Compact Cards</span><input id="compactToggle" type="checkbox" onchange="setCompact(this.checked)"></label>
-        <label class="custom-field"><span>Show Store Distances</span><input id="distToggle" type="checkbox" checked onchange="setShowDist(this.checked)"></label>
+        <label class="custom-field"><span>Compact</span><input id="compactToggle" type="checkbox" onchange="setCompact(this.checked)"></label>
+        <label class="custom-field"><span>Distances</span><input id="distToggle" type="checkbox" checked onchange="setShowDist(this.checked)"></label>
       </div>
-      <input id="customNiche" class="item-input" type="text" placeholder="Optional niche tag (e.g., RG, ESP32)">
-      <label class="status"><input type="checkbox" id="enableSearch"> Enable Live Web Check on AI backup</label>
+      <input id="customNiche" type="text" placeholder="Optional niche tag (e.g., RG, ESP32)">
+      <label class="status"><input type="checkbox" id="enableSearch"> Live Web Check on AI Estimate</label>
     </div>
   </div>
-
-  <script>
-    let coords = { lat: null, lng: null };
-    let currentFile = null;
-    let lastResult = null;
-    let camStream = null;
-    let facingMode = 'environment';
-    let historyItems = JSON.parse(localStorage.getItem('ps_hist') || '[]');
-    let savedItems = JSON.parse(localStorage.getItem('ps_saved') || '[]');
-    let showDistances = JSON.parse(localStorage.getItem('ps_dist') ?? 'true');
-
-    function syncFullscreenButtons() {
-      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-      const pageFs = Boolean(fsEl && fsEl === document.documentElement);
-      const camFs = Boolean(fsEl && fsEl === document.getElementById('stage'));
-      const fsBtn = document.getElementById('fsBtn');
-      const camFsBtn = document.getElementById('camFsBtn');
-      fsBtn.textContent = pageFs ? 'Exit Fullscreen' : 'Fullscreen';
-      fsBtn.classList.toggle('active-btn', pageFs);
-      camFsBtn.textContent = camFs ? 'Exit Cam FS' : 'Fullscreen Cam';
-      camFsBtn.classList.toggle('active-btn', camFs);
-    }
-
-    async function toggleFullscreen() {
-      try {
-        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-          await (document.documentElement.requestFullscreen?.() || document.documentElement.webkitRequestFullscreen?.());
-        } else {
-          await (document.exitFullscreen?.() || document.webkitExitFullscreen?.());
-        }
-      } catch (_) {
-        document.getElementById('status').textContent = 'Fullscreen blocked by browser.';
-      }
-      syncFullscreenButtons();
-    }
-
-    async function toggleCameraFullscreen() {
-      const stage = document.getElementById('stage');
-      try {
-        if ((document.fullscreenElement || document.webkitFullscreenElement) === stage) {
-          await (document.exitFullscreen?.() || document.webkitExitFullscreen?.());
-        } else {
-          await (stage.requestFullscreen?.() || stage.webkitRequestFullscreen?.());
-        }
-      } catch (_) {
-        document.getElementById('status').textContent = 'Camera fullscreen blocked by browser.';
-      }
-      syncFullscreenButtons();
-    }
-
-    document.addEventListener('fullscreenchange', syncFullscreenButtons);
-    document.addEventListener('webkitfullscreenchange', syncFullscreenButtons);
-
-    function setLayout(mode) {
-      document.body.setAttribute('data-layout', mode);
-      document.getElementById('modePhone').classList.toggle('active', mode === 'phone');
-      document.getElementById('modeLaptop').classList.toggle('active', mode === 'laptop');
-      localStorage.setItem('ps_layout', mode);
-    }
-    setLayout(localStorage.getItem('ps_layout') || (window.innerWidth >= 760 ? 'laptop' : 'phone'));
-
-    function updateHistCount() { document.getElementById('histBtn').textContent = `History (${historyItems.length})`; }
-    updateHistCount();
-
-    function setTheme(t) { document.body.setAttribute('data-theme', t); localStorage.setItem('ps_theme', t); }
-    function setAccent(hex) { document.documentElement.style.setProperty('--accent', hex); document.getElementById('accentPicker').value = hex; localStorage.setItem('ps_accent', hex); }
-    function setRadius(px) { document.documentElement.style.setProperty('--radius', `${px}px`); document.getElementById('radiusRange').value = px; localStorage.setItem('ps_radius', px); }
-    function setCompact(on) { document.body.classList.toggle('compact', !!on); document.getElementById('compactToggle').checked = !!on; localStorage.setItem('ps_compact', JSON.stringify(!!on)); }
-    function setShowDist(on) {
-      showDistances = !!on; document.getElementById('distToggle').checked = showDistances;
-      localStorage.setItem('ps_dist', JSON.stringify(showDistances));
-      if (lastResult) finishResult(lastResult.data, lastResult.offerAI, true);
-    }
-    function resetCustom() { setTheme('obsidian'); setAccent('#38bdf8'); setRadius(16); setCompact(false); setShowDist(true); setLayout('laptop'); }
-
-    setTheme(localStorage.getItem('ps_theme') || 'obsidian');
-    setAccent(localStorage.getItem('ps_accent') || '#38bdf8');
-    setRadius(localStorage.getItem('ps_radius') || '16');
-    setCompact(JSON.parse(localStorage.getItem('ps_compact') || 'false'));
-    setShowDist(showDistances);
-
-    function openView(v) {
-      if (v !== 'scan') stopCameraStream();
-      document.getElementById('view-scan').style.display = v === 'scan' ? 'grid' : 'none';
-      document.getElementById('view-history').style.display = v === 'history' ? 'block' : 'none';
-      document.getElementById('view-customize').style.display = v === 'customize' ? 'block' : 'none';
-      if (v === 'history') renderHistory();
-    }
-
-    function onStageClick() { if (!document.getElementById('stage').classList.contains('live')) pickUpload(); }
-    function pickUpload() { closeCamera(); const el = document.getElementById('photoUpload'); el.value = ''; el.click(); }
-
-    async function openCamera() {
-      const stage = document.getElementById('stage');
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        try {
-          stopCameraStream();
-          camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio: false });
-          document.getElementById('camVideo').srcObject = camStream;
-          stage.classList.remove('has-photo'); stage.classList.add('live');
-          document.getElementById('status').textContent = 'Live camera active';
-          return;
-        } catch (_) {}
-      }
-      const el = document.getElementById('photoCamera'); el.value = ''; el.click();
-    }
-
-    function switchFacing() { facingMode = facingMode === 'environment' ? 'user' : 'environment'; openCamera(); }
-    function stopCameraStream() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
-    async function closeCamera() {
-      if ((document.fullscreenElement || document.webkitFullscreenElement) === document.getElementById('stage')) {
-        try { await (document.exitFullscreen?.() || document.webkitExitFullscreen?.()); } catch (_) {}
-      }
-      stopCameraStream();
-      document.getElementById('stage').classList.remove('live');
-      syncFullscreenButtons();
-    }
-
-    function captureFrame() {
-      const video = document.getElementById('camVideo');
-      const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth || 800; canvas.height = video.videoHeight || 600;
-      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob(blob => {
-        if (!blob) return;
-        const file = new File([blob], `snap-${Date.now()}.jpg`, { type: 'image/jpeg' });
-        closeCamera(); handleFile(file, 'camera');
-      }, 'image/jpeg', 0.8);
-    }
-
-    function handleFile(file, src = 'upload') {
-      if (!file) return;
-      currentFile = file;
-      const stage = document.getElementById('stage');
-      document.getElementById('stagePhoto').src = URL.createObjectURL(file);
-      stage.classList.add('has-photo');
-      document.getElementById('stageTitle').textContent = src === 'camera' ? 'Captured Photo' : 'Uploaded Photo';
-      document.getElementById('stageSub').textContent = file.name;
-      document.getElementById('status').textContent = `Ready: ${file.name}`;
-    }
-
-    function clearAll() {
-      closeCamera(); currentFile = null; lastResult = null;
-      document.getElementById('photoUpload').value = ''; document.getElementById('photoCamera').value = '';
-      document.getElementById('query').value = ''; document.getElementById('stage').classList.remove('has-photo');
-      document.getElementById('stageTitle').textContent = 'Drag & Drop Any Photo';
-      document.getElementById('stageSub').textContent = 'Tap to upload or open Camera inside the box';
-      document.getElementById('status').textContent = '';
-      document.getElementById('result').innerHTML = '<div class="empty-result">Results, exact price, specs/fit, cheaper alternative &amp; stores appear here.</div>';
-    }
-
-    const stage = document.getElementById('stage');
-    ['dragenter', 'dragover'].forEach(ev => stage.addEventListener(ev, e => { e.preventDefault(); stage.classList.add('drag'); }));
-    ['dragleave', 'drop'].forEach(ev => stage.addEventListener(ev, e => { e.preventDefault(); stage.classList.remove('drag'); }));
-    stage.addEventListener('drop', e => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) handleFile(f, 'upload'); });
-
-    function requestGPS(refreshExisting = false) {
-      if (!navigator.geolocation) return;
-      navigator.geolocation.getCurrentPosition(
-        p => {
-          coords = { lat: p.coords.latitude, lng: p.coords.longitude };
-          document.getElementById('locText').textContent = `GPS: ${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)}`;
-          if (refreshExisting && (document.getElementById('query').value.trim() || currentFile)) snapAndCheck(false);
-        },
-        () => { document.getElementById('locText').textContent = 'GPS blocked'; }
-      );
-    }
-
-    async function shrinkImage(file, maxSide = 640, quality = 0.65) {
-      const bitmap = await createImageBitmap(file);
-      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL('image/jpeg', quality);
-    }
-
-    async function snapAndCheck(forceAI = false) {
-      const text = document.getElementById('query').value.trim();
-      if (!text && !currentFile) { document.getElementById('status').textContent = 'Drop a photo, snap, or type an item.'; return; }
-      const payload = {
-        category: document.getElementById('category').value,
-        custom_niche: document.getElementById('customNiche').value.trim(),
-        currency: document.getElementById('currency').value,
-        query: text,
-        has_photo: Boolean(currentFile),
-        enable_search: document.getElementById('enableSearch').checked,
-        lat: coords.lat, lng: coords.lng
-      };
-      if (forceAI) {
-        payload.image_base64 = currentFile ? await shrinkImage(currentFile) : '';
-        document.getElementById('status').textContent = 'Running AI estimate...';
-        const r = await fetch('/api/analyze', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
-        finishResult(await r.json(), false);
-      } else {
-        document.getElementById('status').textContent = 'Quick check...';
-        const r = await fetch('/api/lookup', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
-        finishResult(await r.json(), true);
-      }
-    }
-
-    function finishResult(data, offerAI, skipSave = false) {
-      document.getElementById('status').textContent = '';
-      if (data.error) { document.getElementById('result').innerHTML = `<div class="status">${data.error}</div>`; return; }
-      lastResult = { data, offerAI };
-      if (!skipSave) {
-        historyItems.unshift(data); historyItems = historyItems.slice(0, 30);
-        localStorage.setItem('ps_hist', JSON.stringify(historyItems)); updateHistCount();
-      }
-      const stores = (data.nearby_stores || []).map(s => {
-        const dist = showDistances ? (s.distance_km !== null && s.distance_km !== undefined ? `${s.distance_km} km` : 'Online') : 'Link';
-        const map = s.maps_url ? ` · <a href="${s.maps_url}" target="_blank">Map</a>` : '';
-        return `<li class="store-item"><a href="${s.url}" target="_blank">${s.store}</a><span class="store-meta">${dist}${map}</span></li>`;
-      }).join('');
-      const alt = data.cheaper_alternative || {};
-      const exactPrice = data.exact_price || `${data.currency || 'AUD'} $0`;
-      document.getElementById('result').innerHTML = `
-        <div class="res-head">
-          <strong class="res-title">${data.item_name || 'Item'}</strong>
-          <span class="status">${data.hub || ''} · ${data.confidence || ''}${data.cached ? ' · cached' : ''}</span>
-        </div>
-        <div class="price-row">
-          <div class="price-hero">${exactPrice}</div>
-          <span class="deal-pill">${data.deal_tag || 'Fair Price'}</span>
-        </div>
-        <p class="para">${data.summary_paragraph || ''}</p>
-        <div class="spec-box"><b>Specs &amp; Fit:</b> ${data.specs_fit || 'Standard build and fit.'}</div>
-        <div class="chips-info">
-          <div class="info-box"><b>Reliability:</b> ${data.reliability || 'Check reviews'}</div>
-          <div class="info-box"><b>Stock:</b> ${data.stock_note || 'Check store links'}</div>
-        </div>
-        <div class="alt-box">
-          <div><b>Cheaper alternative:</b> ${alt.name || 'Value swap'} <span class="status">· ${alt.price || ''}</span></div>
-          ${alt.url ? `<a href="${alt.url}" target="_blank" style="font-size:13px">Compare</a>` : ''}
-        </div>
-        <ul class="store-list">${stores}</ul>
-        <div class="action-strip">
-          ${offerAI ? '<button type="button" onclick="snapAndCheck(true)">AI Estimate</button>' : ''}
-          <button type="button" onclick="saveCurrent()">Save Item</button>
-        </div>`;
-    }
-
-    function saveCurrent() {
-      if (!lastResult || !lastResult.data) return;
-      savedItems.unshift(lastResult.data);
-      localStorage.setItem('ps_saved', JSON.stringify(savedItems.slice(0, 50)));
-      document.getElementById('status').textContent = 'Saved locally.';
-    }
-
-    function renderHistory() {
-      const savedHtml = savedItems.length ? `<div style="margin-bottom:12px"><b>Saved (${savedItems.length})</b>` + savedItems.map(x => `<div style="margin:4px 0">★ ${x.item_name || 'Item'}</div>`).join('') + '</div>' : '';
-      const histHtml = historyItems.length ? historyItems.map(x => `<div style="margin:6px 0">• ${x.item_name || 'Item'}</div>`).join('') : 'No scans yet.';
-      document.getElementById('historyList').innerHTML = savedHtml + histHtml;
-    }
-  </script>
-</body>
-</html>
-"""
-
+</div><script>
+let coords={lat:null,lng:null},file=null,last=null,stream=null,facing='environment',fakeFS=false;
+let hist=JSON.parse(localStorage.getItem('ps_hist')||'[]'),saved=JSON.parse(localStorage.getItem('ps_saved')||'[]'),showDist=JSON.parse(localStorage.getItem('ps_dist')??'true');
+const enterApp=()=>{view('welcome',0);document.getElementById('app-shell').style.display='flex'};
+const openWelcome=()=>{closeCamera();document.getElementById('app-shell').style.display='none';document.getElementById('view-welcome').style.display='flex'};
+const view=(id,on)=>document.getElementById('view-'+id).style.display=on?'block':'none';
+function openView(v){if(v!=='scan')stopCam();document.getElementById('view-scan').style.display=v==='scan'?'grid':'none';view('history',v==='history');view('customize',v==='customize');if(v==='history')renderHist()}
+function syncFS(){const s=document.getElementById('stage'),on=(document.fullscreenElement||document.webkitFullscreenElement)===s||fakeFS,b=document.getElementById('camFsBtn');b.textContent=on?'Exit Cam FS':'Fullscreen Cam';b.classList.toggle('active-btn',on)}
+async function toggleCamFS(){const s=document.getElementById('stage'),el=document.fullscreenElement||document.webkitFullscreenElement;if(el===s||fakeFS){fakeFS=false;s.classList.remove('cam-fake-fs');if(el===s)try{await(document.exitFullscreen?.()||document.webkitExitFullscreen?.())}catch(_){}}else{try{if(s.requestFullscreen)await s.requestFullscreen();else if(s.webkitRequestFullscreen)await s.webkitRequestFullscreen();else{fakeFS=true;s.classList.add('cam-fake-fs')}}catch(_){fakeFS=true;s.classList.add('cam-fake-fs')}}syncFS()}
+document.addEventListener('fullscreenchange',syncFS);document.addEventListener('webkitfullscreenchange',syncFS);
+function setLayout(m){document.body.setAttribute('data-layout',m);modePhone.classList.toggle('active',m==='phone');modeLaptop.classList.toggle('active',m==='laptop');localStorage.setItem('ps_layout',m)}
+setLayout(localStorage.getItem('ps_layout')||(innerWidth>=760?'laptop':'phone'));
+const updHist=()=>histBtn.textContent=`History (${hist.length})`;updHist();
+const setTheme=t=>{document.body.setAttribute('data-theme',t);localStorage.setItem('ps_theme',t)};
+const setAccent=h=>{document.documentElement.style.setProperty('--accent',h);accentPicker.value=h;localStorage.setItem('ps_accent',h)};
+const setRadius=p=>{document.documentElement.style.setProperty('--radius',p+'px');radiusRange.value=p;localStorage.setItem('ps_radius',p)};
+const setCompact=o=>{document.body.classList.toggle('compact',!!o);compactToggle.checked=!!o;localStorage.setItem('ps_compact',JSON.stringify(!!o))};
+function setShowDist(o){showDist=!!o;distToggle.checked=showDist;localStorage.setItem('ps_dist',JSON.stringify(showDist));if(last)finish(last.d,last.ai,1)}
+function resetCustom(){setTheme('obsidian');setAccent('#38bdf8');setRadius(16);setCompact(0);setShowDist(1);setLayout('laptop')}
+setTheme(localStorage.getItem('ps_theme')||'obsidian');setAccent(localStorage.getItem('ps_accent')||'#38bdf8');setRadius(localStorage.getItem('ps_radius')||'16');setCompact(JSON.parse(localStorage.getItem('ps_compact')||'false'));setShowDist(showDist);
+function onStageClick(){if(!stage.classList.contains('live'))pickUpload()}
+function pickUpload(){closeCamera();photoUpload.value='';photoUpload.click()}
+async function openCamera(){if(navigator.mediaDevices?.getUserMedia){try{stopCam();stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false});camVideo.srcObject=stream;stage.classList.remove('has-photo');stage.classList.add('live');status.textContent='Live camera active';return}catch(_){}}photoUpload.click()}
+const switchFacing=()=>{facing=facing==='environment'?'user':'environment';openCamera()};
+const stopCam=()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}};
+async function closeCamera(){fakeFS=false;stage.classList.remove('cam-fake-fs','live');if((document.fullscreenElement||document.webkitFullscreenElement)===stage)try{await(document.exitFullscreen?.()||document.webkitExitFullscreen?.())}catch(_){}stopCam();syncFS()}
+function captureFrame(){const c=document.createElement('canvas');c.width=camVideo.videoWidth||800;c.height=camVideo.videoHeight||600;c.getContext('2d').drawImage(camVideo,0,0,c.width,c.height);c.toBlob(b=>{if(!b)return;closeCamera();handleFile(new File([b],`snap-${Date.now()}.jpg`,{type:'image/jpeg'}))},'image/jpeg',.8)}
+function handleFile(f){if(!f)return;file=f;stagePhoto.src=URL.createObjectURL(f);stage.classList.add('has-photo');stageTitle.textContent='Selected Photo';stageSub.textContent=f.name;status.textContent='Ready: '+f.name}
+function clearAll(){closeCamera();file=null;last=null;query.value='';stage.classList.remove('has-photo');stageTitle.textContent='Drag & Drop Any Photo';stageSub.textContent='Tap to upload or open Camera';status.textContent='';result.innerHTML='<div class="empty-result">Results, exact price, specs &amp; fit, cheaper swap, and store links appear here.</div>'}
+['dragenter','dragover'].forEach(e=>stage.addEventListener(e,ev=>{ev.preventDefault();stage.classList.add('drag')}));
+['dragleave','drop'].forEach(e=>stage.addEventListener(e,ev=>{ev.preventDefault();stage.classList.remove('drag');if(e==='drop'&&ev.dataTransfer.files?.[0])handleFile(ev.dataTransfer.files[0])}));
+function requestGPS(r){navigator.geolocation?.getCurrentPosition(p=>{coords={lat:p.coords.latitude,lng:p.coords.longitude};locText.textContent=`GPS: ${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)}`;if(r&&(query.value.trim()||file))snapAndCheck(0)},()=>locText.textContent='GPS blocked')}
+async function shrink(f){const b=await createImageBitmap(f),s=Math.min(1,640/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.65)}
+async function snapAndCheck(ai){const t=query.value.trim();if(!t&&!file){status.textContent='Snap, upload, or type an item.';return}const payload={category:category.value,custom_niche:customNiche.value.trim(),currency:currency.value,query:t,has_photo:!!file,enable_search:enableSearch.checked,lat:coords.lat,lng:coords.lng};if(ai){payload.image_base64=file?await shrink(file):'';status.textContent='Running AI estimate...';const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});finish(await r.json(),0)}else{status.textContent='Quick check...';const r=await fetch('/api/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});finish(await r.json(),1)}}
+function finish(d,ai,skip){status.textContent='';if(d.error){result.innerHTML=`<div class="status">${d.error}</div>`;return}last={d,ai};if(!skip){hist.unshift(d);hist=hist.slice(0,30);localStorage.setItem('ps_hist',JSON.stringify(hist));updHist()}
+const links=(d.nearby_stores||[]).map(s=>{const dist=showDist?(s.distance_km!=null?`${s.distance_km} km`:'Online'):'Link';const map=s.maps_url?` · <a href="${s.maps_url}" target="_blank">Map</a>`:'';return `<a class="store-link-btn" href="${s.url}" target="_blank"><span>${s.store}</span><span class="muted" style="font-size:12.5px">${dist}${map}</span></a>`}).join('');
+const alt=d.cheaper_alternative||{};
+result.innerHTML=`<div class="res-head"><strong style="font-size:22px">${d.item_name||'Item'}</strong><span class="status">${d.hub||''} · ${d.confidence||''}${d.cached?' · cached':''}</span></div><div class="price-row"><div class="price-hero">${d.exact_price||''}</div><span class="deal-pill">${d.deal_tag||'Fair Price'}</span></div><p class="para">${d.summary_paragraph||''}</p><div class="spec-strip"><b>Specs &amp; Fit:</b> ${d.specs_fit||''}</div><ul class="notes-list">${(d.notes||[]).map(n=>`<li>${n}</li>`).join('')}</ul><div class="alt-line"><div><b>Cheaper alternative:</b> ${alt.name||''} · <b>${alt.price||''}</b></div>${alt.url?`<a href="${alt.url}" target="_blank">Compare</a>`:''}</div><div class="store-links">${links}</div><div class="action-strip">${ai?'<button onclick="snapAndCheck(1)">AI Estimate</button>':''}<button onclick="saved.unshift(last.d);localStorage.setItem('ps_saved',JSON.stringify(saved.slice(0,50)));status.textContent='Saved locally.'">Save Item</button></div>`}
+function renderHist(){historyList.innerHTML=(saved.length?`<div><b>Saved (${saved.length})</b>`+saved.map(x=>`<div>★ ${x.item_name} (${x.exact_price||''})</div>`).join('')+'</div>':'')+(hist.length?hist.map(x=>`<div>• ${x.item_name} (${x.exact_price||''})</div>`).join(''):'No scans yet.')}
+</script></body></html>"""
 
 @app.get("/")
-def index():
-    return render_template_string(HTML_PAGE)
-
+def index(): return render_template_string(HTML)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5050")))
