@@ -11,166 +11,76 @@ TTL = int(os.environ.get("PRICESNAP_CACHE_TTL", "21600"))
 CACHE: dict[str, tuple[float, dict]] = {}
 
 HUBS = {
-    "pharmacy": [
-        ("Chemist Warehouse (AU)", -33.873, 151.207, "https://www.chemistwarehouse.com.au/search?searchtext={q}"),
-        ("Priceline (AU)", -33.871, 151.206, "https://www.priceline.com.au/search?q={q}"),
-        ("Coles (AU)", None, None, "https://www.coles.com.au/search?q={q}"),
-        ("Woolworths (AU)", None, None, "https://www.woolworths.com.au/shop/search/products?searchTerm={q}"),
-    ],
-    "gunpla": [
-        ("Hobbyco (AU)", -33.873, 151.207, "https://www.hobbyco.com.au/search?q={q}"),
-        ("Frontline Hobbies (AU)", None, None, "https://www.frontlinehobbies.com.au/catalogsearch/result/?q={q}"),
-        ("Mecha Express (AU)", None, None, "https://mechaexpress.com/search?q={q}"),
-        ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}"),
-    ],
-    "electronics": [
-        ("Jaycar (AU)", -33.874, 151.208, "https://www.jaycar.com.au/search?q={q}"),
-        ("Core Electronics (AU)", None, None, "https://core-electronics.com.au/catalogsearch/result/?q={q}"),
-        ("Altronics (AU)", None, None, "https://www.altronics.com.au/search/?q={q}"),
-        ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
-    ],
-    "phone": [
-        ("JB Hi-Fi (AU)", -33.872, 151.206, "https://www.jbhifi.com.au/search?query={q}"),
-        ("Apple AU", None, None, "https://www.apple.com/au/search/{q}"),
-        ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}"),
-        ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
-    ],
-    "tech": [
-        ("JB Hi-Fi (AU)", -33.872, 151.206, "https://www.jbhifi.com.au/search?query={q}"),
-        ("Officeworks (AU)", -33.876, 151.205, "https://www.officeworks.com.au/shop/officeworks/search?q={q}"),
-        ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}"),
-        ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
-    ],
-    "general": [
-        ("Google Shopping AU", None, None, "https://www.google.com/search?tbm=shop&q={q}"),
-        ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}"),
-        ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"),
-        ("Kmart AU", None, None, "https://www.kmart.com.au/search/?text={q}"),
-    ],
+    "pharmacy": [("Chemist Warehouse (AU)", -33.873, 151.207, "https://www.chemistwarehouse.com.au/search?searchtext={q}"), ("Priceline (AU)", -33.871, 151.206, "https://www.priceline.com.au/search?q={q}"), ("Coles (AU)", None, None, "https://www.coles.com.au/search?q={q}"), ("Woolworths (AU)", None, None, "https://www.woolworths.com.au/shop/search/products?searchTerm={q}")],
+    "gunpla": [("Hobbyco (AU)", -33.873, 151.207, "https://www.hobbyco.com.au/search?q={q}"), ("Frontline Hobbies (AU)", None, None, "https://www.frontlinehobbies.com.au/catalogsearch/result/?q={q}"), ("Mecha Express (AU)", None, None, "https://mechaexpress.com/search?q={q}"), ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}")],
+    "electronics": [("Jaycar (AU)", -33.874, 151.208, "https://www.jaycar.com.au/search?q={q}"), ("Core Electronics (AU)", None, None, "https://core-electronics.com.au/catalogsearch/result/?q={q}"), ("Altronics (AU)", None, None, "https://www.altronics.com.au/search/?q={q}"), ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}")],
+    "phone": [("JB Hi-Fi (AU)", -33.872, 151.206, "https://www.jbhifi.com.au/search?query={q}"), ("Apple AU", None, None, "https://www.apple.com/au/search/{q}"), ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}"), ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}")],
+    "tech": [("JB Hi-Fi (AU)", -33.872, 151.206, "https://www.jbhifi.com.au/search?query={q}"), ("Officeworks (AU)", -33.876, 151.205, "https://www.officeworks.com.au/shop/officeworks/search?q={q}"), ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}"), ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}")],
+    "general": [("Google Shopping AU", None, None, "https://www.google.com/search?tbm=shop&q={q}"), ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}"), ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"), ("Kmart AU", None, None, "https://www.kmart.com.au/search/?text={q}")],
 }
+DEFAULTS = {"pharmacy": (12, "Generic / Store-brand", 7), "gunpla": (55, "Entry / HG kit bundle", 32), "electronics": (22, "Generic breakout pack", 11), "phone": (999, "Refurbished / previous-gen phone", 699), "tech": (140, "Refurbished prev-gen", 95), "general": (25, "Plain everyday version", 14)}
+RES = {"pharmacy": re.compile(r"\b(balm|paw\s*paw|lip|cream|lotion|sunscreen|pharmacy|vitamin|ozanic|lucas)\b", re.I), "gunpla": re.compile(r"\b(gundam|gunpla|bandai|hg|rg|mg|pg|zaku|nippers)\b", re.I), "electronics": re.compile(r"\b(esp32|esp8266|arduino|resistor|led|breadboard|sensor|buzzer|pcb|solder)\b", re.I), "phone": re.compile(r"\b(iphone|galaxy\s*s|pixel|smartphone|mobile\s*phone|handset)\b", re.I), "tech": re.compile(r"\b(ipad|macbook|laptop|headphones|earbuds|monitor|ssd|keyboard|mouse|switch)\b", re.I)}
 
-DEFAULTS = {
-    "pharmacy": (12, "Generic / Store-brand", 7),
-    "gunpla": (55, "Entry / HG kit bundle", 32),
-    "electronics": (22, "Generic breakout pack", 11),
-    "phone": (699, "Previous-gen / Refurbished phone", 449),
-    "tech": (140, "Refurbished prev-gen", 95),
-    "general": (25, "Plain everyday version", 14),
-}
-
-RES = {
-    "pharmacy": re.compile(r"\b(balm|paw\s*paw|lip|cream|lotion|sunscreen|pharmacy|vitamin|ozanic|lucas)\b", re.I),
-    "gunpla": re.compile(r"\b(gundam|gunpla|bandai|hg|rg|mg|pg|zaku|nippers)\b", re.I),
-    "electronics": re.compile(r"\b(esp32|esp8266|arduino|resistor|led|breadboard|sensor|buzzer|pcb|solder)\b", re.I),
-    "phone": re.compile(r"\b(iphone|galaxy\s*s|pixel|smartphone|mobile\s*phone|handset)\b", re.I),
-    "tech": re.compile(r"\b(ipad|macbook|laptop|headphones|earbuds|monitor|ssd|keyboard|mouse|switch)\b", re.I),
-}
-
-
-def detect_hub(text: str, cat: str) -> str:
+def detect_hub(text, cat):
     cat = (cat or "general").lower()
-    if cat in HUBS and cat != "general":
-        return cat
+    if cat in HUBS and cat != "general": return cat
     return next((k for k, r in RES.items() if r.search(text)), "general")
-
 
 def km(lat1, lon1, lat2, lon2):
     p1, p2 = math.radians(lat1), math.radians(lat2)
     a = math.sin(math.radians(lat2 - lat1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
     return round(12742 * math.asin(math.sqrt(a)), 1)
 
-
 def price_str(val, curr, fallback):
-    if isinstance(val, (int, float)) and not isinstance(val, bool):
-        n = float(val)
+    if isinstance(val, (int, float)) and not isinstance(val, bool): n = float(val)
     else:
         m = re.search(r"(\d+(?:\.\d+)?)", str(val or "").replace(",", ""))
         n = float(m.group(1)) if m else float(fallback)
     return f"{curr} ${int(n) if n.is_integer() else round(n, 2)}"
 
-
-def stores_for(query: str, cat: str, niche: str, lat, lng):
+def stores_for(query, cat, niche, lat, lng):
     term = f"{query} {niche}".strip() if niche else query
     hub = detect_hub(term, cat)
     q, rows = quote_plus(term), []
     for name, slat, slng, tpl in HUBS[hub]:
         d = km(lat, lng, slat, slng) if (lat is not None and lng is not None and slat is not None) else None
-        rows.append({
-            "store": name,
-            "distance_km": d,
-            "url": tpl.format(q=q),
-            "maps_url": f"https://www.google.com/maps/search/?api=1&query={quote_plus(name)}" if d is not None else None,
-        })
+        rows.append({"store": name, "distance_km": d, "url": tpl.format(q=q), "maps_url": f"https://www.google.com/maps/search/?api=1&query={quote_plus(name)}" if d is not None else None})
     rows.sort(key=lambda x: (x["distance_km"] is None, x["distance_km"] or 9e9))
     return hub, rows
 
-
-def alt_for(hub: str, curr: str, parsed: dict):
+def alt_for(hub, curr, parsed):
     _, def_name, def_alt_price = DEFAULTS[hub]
     name = (parsed.get("cheaper_alternative_name") or def_name).strip()
-    return {
-        "name": name,
-        "price": price_str(parsed.get("cheaper_alternative_price"), curr, def_alt_price),
-        "url": f"https://www.google.com/search?tbm=shop&q={quote_plus(name + ' ' + curr)}",
-    }
-
+    return {"name": name, "price": price_str(parsed.get("cheaper_alternative_price"), curr, def_alt_price), "url": f"https://www.google.com/search?tbm=shop&q={quote_plus(name + ' ' + curr)}"}
 
 @lru_cache(maxsize=1)
 def client():
     k = os.environ.get("GEMINI_API_KEY")
     return genai.Client(api_key=k) if k else genai.Client()
 
-
 def opt_float(v):
-    try:
-        return float(v) if v not in (None, "") else None
-    except (TypeError, ValueError):
-        return None
-
+    try: return float(v) if v not in (None, "") else None
+    except (TypeError, ValueError): return None
 
 @app.post("/api/lookup")
 def lookup():
     d = request.get_json(silent=True) or {}
     q = (d.get("query") or "").strip()[:160]
-    if not q:
-        return jsonify({"error": "Type an item name or snap a photo first."}), 400
-    cat = (d.get("category") or "general").lower()
-    niche = (d.get("custom_niche") or "").strip()[:60]
-    curr = (d.get("currency") or "AUD").upper()
-    cond = (d.get("condition") or "New").strip()
+    if not q: return jsonify({"error": "Type an item name or snap a photo first."}), 400
+    cat, niche, curr, cond = (d.get("category") or "general").lower(), (d.get("custom_niche") or "").strip()[:60], (d.get("currency") or "AUD").upper(), (d.get("condition") or "New").strip()
     hub, stores = stores_for(q, cat, niche, opt_float(d.get("lat")), opt_float(d.get("lng")))
     key = hashlib.sha256(f"{cat}|{niche.lower()}|{q.lower()}|{curr}|{cond.lower()}".encode()).hexdigest()
     cached = CACHE.get(key)
     p = cached[1] if cached else {}
     def_p = DEFAULTS[hub][0]
-    return jsonify({
-        "hub": hub,
-        "cached": bool(cached and time.time() - cached[0] < TTL),
-        "ai_used": bool(p.get("ai_used")),
-        "warning": "",
-        "item_name": p.get("item_name") or q,
-        "confidence": p.get("confidence") or "Text Hub Match",
-        "deal_tag": p.get("deal_tag") or f"{cond} Check",
-        "exact_price": p.get("exact_price") or price_str(def_p, curr, def_p),
-        "summary_paragraph": p.get("summary_paragraph") or f"Routed {q} ({cond}) to {hub} storefronts. Tap AI Estimate for model-specific pricing and specs.",
-        "specs_fit": p.get("specs_fit") or "Verify storage/capacity, carrier lock, and condition photos before buying.",
-        "notes": p.get("notes") or ["Check seller warranty and return window.", "Compare local pickup vs insured shipping."],
-        "cheaper_alternative": alt_for(hub, curr, p),
-        "nearby_stores": stores,
-    })
-
+    return jsonify({"hub": hub, "cached": bool(cached and time.time() - cached[0] < TTL), "warning": "", "item_name": p.get("item_name") or q, "confidence": p.get("confidence") or "Text Hub Match", "deal_tag": p.get("deal_tag") or f"{cond} Check", "exact_price": p.get("exact_price") or price_str(def_p, curr, def_p), "summary_paragraph": p.get("summary_paragraph") or f"Routed {q} ({cond}) to {hub} storefronts.", "specs_fit": p.get("specs_fit") or "Verify storage, model, and condition before buying.", "notes": p.get("notes") or ["Check seller warranty and returns.", "Compare local pickup vs shipping."], "cheaper_alternative": alt_for(hub, curr, p), "nearby_stores": stores})
 
 @app.post("/api/analyze")
 def analyze():
     d = request.get_json(silent=True) or {}
-    q = (d.get("query") or "").strip()[:160]
-    img = (d.get("image_base64") or "").strip()
-    if not q and not img:
-        return jsonify({"error": "Snap a photo or type an item first."}), 400
-    cat = (d.get("category") or "general").lower()
-    niche = (d.get("custom_niche") or "").strip()[:60]
-    curr = (d.get("currency") or "AUD").upper()
-    cond = (d.get("condition") or "New").strip()
+    q, img = (d.get("query") or "").strip()[:160], (d.get("image_base64") or "").strip()
+    if not q and not img: return jsonify({"error": "Snap a photo or type an item first."}), 400
+    cat, niche, curr, cond = (d.get("category") or "general").lower(), (d.get("custom_niche") or "").strip()[:60], (d.get("currency") or "AUD").upper(), (d.get("condition") or "New").strip()
     img_hash = hashlib.sha256(img.encode()).hexdigest()[:16] if img else "noimg"
     key = hashlib.sha256(f"{cat}|{niche.lower()}|{q.lower()}|{curr}|{cond.lower()}|{img_hash}".encode()).hexdigest()
     hub, stores = stores_for(q or cat, cat, niche, opt_float(d.get("lat")), opt_float(d.get("lng")))
@@ -180,71 +90,30 @@ def analyze():
         hub, stores = stores_for(out.get("item_name") or q or cat, cat, niche, opt_float(d.get("lat")), opt_float(d.get("lng")))
         out.update({"cached": True, "hub": hub, "nearby_stores": stores})
         return jsonify(out)
-
     prompt = (
-        f"Identify the exact item in the image/query for {curr} ({cond} condition, hub={hub}, niche={niche or 'none'}). "
-        f"Query hint: {q or 'none'}. Return strict JSON with: "
-        "item_name (exact brand + model, e.g. 'iPhone 15 Pro 128GB'), confidence (High|Medium|Low), "
-        "deal_tag (Great Value|Fair Price|Pricey), exact_price (realistic numeric price in currency), "
-        "summary_paragraph (3 sentences on model, condition, and market value), "
-        "specs_fit (2 sentences on key specs, materials, and compatibility), "
-        "notes (array of 3 short buyer checks), cheaper_alternative_name, cheaper_alternative_price (number)."
+        f"Identify the exact product for {curr} ({cond}, hub={hub}, niche={niche or 'none'}). Hint: {q or 'none'}. "
+        "Do NOT mention release dates or years. Return strict JSON: "
+        "item_name, confidence (High|Medium|Low), deal_tag (Great Value|Fair Price|Pricey), "
+        "exact_price (number), summary_paragraph (3 sentences), specs_fit (2 sentences on materials/use/fit), "
+        "notes (3 short strings), cheaper_alternative_name, cheaper_alternative_price (number)."
     )
-    contents = [prompt]
-    if img:
-        contents.append(types.Part.from_bytes(data=base64.b64decode(img.split(",", 1)[-1]), mime_type="image/jpeg"))
-
+    contents = [prompt] + ([types.Part.from_bytes(data=base64.b64decode(img.split(",", 1)[-1]), mime_type="image/jpeg")] if img else [])
     try:
-        cfg = types.GenerateContentConfig(
-            response_mime_type="application/json",
-            tools=[types.Tool(google_search=types.GoogleSearch())] if d.get("enable_search") else None,
-            max_output_tokens=700,
-        )
-        resp = client().models.generate_content(model=MODEL, contents=contents, config=cfg)
+        resp = client().models.generate_content(model=MODEL, contents=contents, config=types.GenerateContentConfig(response_mime_type="application/json", tools=[types.Tool(google_search=types.GoogleSearch())] if d.get("enable_search") else None, max_output_tokens=700))
         p = json.loads(resp.text or "{}")
     except Exception as e:
-        err_txt = str(e)
-        is_quota = "429" in err_txt or "RESOURCE_EXHAUSTED" in err_txt
-        reason = "Gemini quota reached (429). Retry AI or check billing." if is_quota else f"AI scan failed: {err_txt[:140]}"
-        return jsonify({
-            "quota_limited": is_quota,
-            "ai_used": False,
-            "cached": False,
-            "warning": reason,
-            "hub": hub,
-            "item_name": q or "AI scan unavailable",
-            "confidence": "Unverified",
-            "deal_tag": "Retry AI",
-            "exact_price": "—",
-            "summary_paragraph": "No fake price was generated because AI could not identify the item. Use the store links below or tap Retry AI once quota resets.",
-            "specs_fit": "Confirm exact model, storage, and battery/hardware health before buying.",
-            "notes": ["Check GEMINI_API_KEY / quota on Render.", "Search the exact model on JB Hi-Fi or eBay AU."],
-            "cheaper_alternative": alt_for(hub, curr, {}),
-            "nearby_stores": stores,
-        }), 200
-
+        err = str(e)
+        quota = "429" in err or "RESOURCE_EXHAUSTED" in err
+        return jsonify({"quota_limited": quota, "cached": False, "warning": "Quota hit (429). Retry AI." if quota else err[:140], "hub": hub, "item_name": q or "Needs Model Check", "confidence": "Low", "deal_tag": "Retry AI", "exact_price": "—", "summary_paragraph": "AI could not finish this scan. Type the model name or retry.", "specs_fit": "Confirm exact variant and fit before buying.", "notes": ["Check buyer reviews.", "Compare pickup vs shipping."], "cheaper_alternative": alt_for(hub, curr, {}), "nearby_stores": stores}), 200
     name = (p.get("item_name") or q or "Identified Item").strip()
+    conf = str(p.get("confidence") or "Medium")
+    if not img and not q: conf = "Low"
+    low_conf = conf.lower().startswith("low")
     hub, stores = stores_for(name, cat, niche, opt_float(d.get("lat")), opt_float(d.get("lng")))
     def_p = DEFAULTS[hub][0]
-    res = {
-        "quota_limited": False,
-        "ai_used": True,
-        "cached": False,
-        "warning": "",
-        "hub": hub,
-        "item_name": name,
-        "confidence": p.get("confidence") or "AI Estimate",
-        "deal_tag": p.get("deal_tag") or "Fair Price",
-        "exact_price": price_str(p.get("exact_price"), curr, def_p),
-        "summary_paragraph": p.get("summary_paragraph") or "",
-        "specs_fit": p.get("specs_fit") or "Verify exact variant and fit.",
-        "notes": (p.get("notes") if isinstance(p.get("notes"), list) else ["Check recent buyer reviews."])[:3],
-        "cheaper_alternative": alt_for(hub, curr, p),
-        "nearby_stores": stores,
-    }
+    res = {"quota_limited": False, "cached": False, "warning": "", "hub": hub, "item_name": "Needs Model Check" if low_conf else name, "confidence": conf, "deal_tag": "Needs Model Check" if low_conf else (p.get("deal_tag") or "Fair Price"), "exact_price": "—" if low_conf else price_str(p.get("exact_price"), curr, def_p), "summary_paragraph": p.get("summary_paragraph") or "", "specs_fit": p.get("specs_fit") or "Verify exact variant and fit.", "notes": (p.get("notes") if isinstance(p.get("notes"), list) else ["Check buyer reviews."])[:3], "cheaper_alternative": alt_for(hub, curr, p), "nearby_stores": stores}
     CACHE[key] = (time.time(), res)
     return jsonify(res)
-
 
 HTML = """<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>PriceSnap</title><style>
 :root{--bg:#070a10;--card:#0f1522;--surface:#151d2e;--border:#24314a;--accent:#38bdf8;--accent-2:#818cf8;--ink:#04121f;--text:#f3f7ff;--muted:#9cb0ce;--radius:16px;--pad:18px;--fs:15.5px}
@@ -262,7 +131,7 @@ body[data-layout="phone"] .wrap{max-width:580px}
 .welcome-inner{max-width:620px;display:flex;flex-direction:column;align-items:center;gap:16px}
 .welcome-title{margin:0;font-size:clamp(34px,6vw,52px);line-height:1.06;font-weight:900}
 .start-btn{padding:14px 32px;font-size:17px;font-weight:850;border:none;border-radius:999px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--ink);cursor:pointer}
-.header,.topbar,.meta-bar,.res-head,.alt-line{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.header,.topbar,.meta-bar,.res-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .brand,.controls-row,.price-row,.action-strip{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--ink);display:grid;place-items:center;font-weight:900}
 .title{margin:0;font-size:22px;font-weight:850}
@@ -299,19 +168,20 @@ button.active-btn{background:color-mix(in srgb,var(--accent) 18%,var(--surface))
 .para{line-height:1.68;margin:0}
 .spec-strip{border-left:3px solid var(--accent);padding:4px 0 4px 14px;line-height:1.6}
 .notes-list{margin:0;padding-left:20px;line-height:1.6;color:var(--muted)}
-.alt-line{padding-top:8px;border-top:1px solid var(--border)}
-.store-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.alt-btn{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--border);color:var(--text);text-decoration:none;font-size:14.5px;font-weight:700}
+.alt-btn:hover{border-color:var(--accent);color:var(--accent);text-decoration:none}
+.store-links{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .store-link-btn{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px 14px;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));border:1.5px solid color-mix(in srgb,var(--accent) 50%,var(--border));color:var(--text);text-decoration:none;font-size:14.5px;font-weight:800}
 .store-link-btn:hover{background:color-mix(in srgb,var(--accent) 22%,var(--surface));border-color:var(--accent);color:var(--accent)}
 a{color:var(--accent);text-decoration:none;font-weight:700}
 .empty-result{min-height:280px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:28px 16px}
-@media(max-width:820px){body[data-layout="laptop"] .main-grid{grid-template-columns:1fr}.custom-grid,.store-links,.row-3,.row-2{grid-template-columns:1fr}}
+@media(max-width:820px){body[data-layout="laptop"] .main-grid{grid-template-columns:1fr}.custom-grid,.row-3,.row-2{grid-template-columns:1fr}}
 </style></head>
 <body data-theme="obsidian" data-layout="laptop"><div class="wrap">
   <div id="view-welcome" class="welcome"><div class="welcome-inner">
     <div class="muted">PriceSnap</div>
     <h1 class="welcome-title">Welcome to PriceSnap</h1>
-    <p class="muted" style="font-size:17px;line-height:1.65;margin:0">Snap any item, identify models with AI, check realistic pricing, read specs &amp; fit, and open store links.</p>
+    <p class="muted" style="font-size:17px;line-height:1.65;margin:0">Snap any item, identify models with AI, check pricing, read specs &amp; fit, and open store links.</p>
     <button class="start-btn" onclick="enterApp()">Start</button>
   </div></div>
 
@@ -351,7 +221,7 @@ a{color:var(--accent);text-decoration:none;font-weight:700}
         <div id="status" class="status"></div>
         <div class="meta-bar"><span id="locText">Location not set</span><button style="padding:5px 10px" onclick="requestGPS(true)">GPS</button></div>
       </div>
-      <div id="result" class="card"><div class="empty-result">Snap a photo or type an item to see AI identification, pricing, specs &amp; fit, cheaper swap, and store links.</div></div>
+      <div id="result" class="card"><div class="empty-result">Snap a photo or type an item to see results.</div></div>
     </div>
 
     <div id="view-history" class="box" style="display:none"><div class="topbar"><strong>History</strong><button onclick="openView('scan')">Back</button></div><div id="historyList" class="status">No scans yet.</div></div>
@@ -367,7 +237,7 @@ a{color:var(--accent);text-decoration:none;font-weight:700}
         <label class="custom-field"><span>Distances</span><input id="distToggle" type="checkbox" checked onchange="setShowDist(this.checked)"></label>
         <label class="custom-field"><span>Web Grounding</span><input id="enableSearch" type="checkbox"></label>
       </div>
-      <input id="customNiche" type="text" placeholder="Optional niche tag (e.g. unlocked, 256GB)">
+      <input id="customNiche" type="text" placeholder="Optional niche tag">
     </div>
   </div>
 </div><script>
@@ -399,7 +269,7 @@ const stopCam=()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=nul
 async function closeCamera(){fakeFS=false;stage.classList.remove('cam-fake-fs','live');if((document.fullscreenElement||document.webkitFullscreenElement)===stage)try{await(document.exitFullscreen?.()||document.webkitExitFullscreen?.())}catch(_){}stopCam();syncFS()}
 function captureFrame(){const c=document.createElement('canvas');c.width=camVideo.videoWidth||800;c.height=camVideo.videoHeight||600;c.getContext('2d').drawImage(camVideo,0,0,c.width,c.height);c.toBlob(b=>{if(!b)return;closeCamera();handleFile(new File([b],`snap-${Date.now()}.jpg`,{type:'image/jpeg'}))},'image/jpeg',.82)}
 function handleFile(f){if(!f)return;file=f;stagePhoto.src=URL.createObjectURL(f);stage.classList.add('has-photo');stageTitle.textContent='Selected Photo';stageSub.textContent=f.name;status.textContent='Ready: '+f.name}
-function clearAll(){closeCamera();file=null;last=null;query.value='';stage.classList.remove('has-photo');stageTitle.textContent='Drag & Drop Any Photo';stageSub.textContent='Tap to upload or open Camera';status.textContent='';result.innerHTML='<div class="empty-result">Snap a photo or type an item to see AI identification, pricing, specs &amp; fit, cheaper swap, and store links.</div>'}
+function clearAll(){closeCamera();file=null;last=null;query.value='';stage.classList.remove('has-photo');stageTitle.textContent='Drag & Drop Any Photo';stageSub.textContent='Tap to upload or open Camera';status.textContent='';result.innerHTML='<div class="empty-result">Snap a photo or type an item to see results.</div>'}
 ['dragenter','dragover'].forEach(e=>stage.addEventListener(e,ev=>{ev.preventDefault();stage.classList.add('drag')}));
 ['dragleave','drop'].forEach(e=>stage.addEventListener(e,ev=>{ev.preventDefault();stage.classList.remove('drag');if(e==='drop'&&ev.dataTransfer.files?.[0])handleFile(ev.dataTransfer.files[0])}));
 function requestGPS(r){navigator.geolocation?.getCurrentPosition(p=>{coords={lat:p.coords.latitude,lng:p.coords.longitude};locText.textContent=`GPS: ${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)}`;if(r&&(query.value.trim()||file))snapAndCheck(0)},()=>locText.textContent='GPS blocked')}
@@ -408,7 +278,7 @@ async function snapAndCheck(ai){const t=query.value.trim();if(!t&&!file){status.
 function finish(d,ai,skip){status.textContent='';if(d.error){result.innerHTML=`<div class="warn">${d.error}</div>`;return}last={d,ai};if(!skip){hist.unshift(d);hist=hist.slice(0,30);localStorage.setItem('ps_hist',JSON.stringify(hist));updHist()}
 const links=(d.nearby_stores||[]).map(s=>{const dist=showDist?(s.distance_km!=null?`${s.distance_km} km`:'Online'):'Link';const map=s.maps_url?` · <a href="${s.maps_url}" target="_blank">Map</a>`:'';return `<a class="store-link-btn" href="${s.url}" target="_blank"><span>${s.store}</span><span class="muted" style="font-size:12px">${dist}${map}</span></a>`}).join('');
 const alt=d.cheaper_alternative||{};
-result.innerHTML=`${d.warning?`<div class="warn">${d.warning}</div>`:''}<div class="res-head"><strong style="font-size:22px">${d.item_name||'Item'}</strong><span class="status">${d.hub||''} · ${d.confidence||''}${d.cached?' · cached':''}</span></div><div class="price-row"><div class="price-hero">${d.exact_price||'—'}</div><span class="deal-pill">${d.deal_tag||'Fair Price'}</span></div><p class="para">${d.summary_paragraph||''}</p><div class="spec-strip"><b>Specs &amp; Fit:</b> ${d.specs_fit||''}</div><ul class="notes-list">${(d.notes||[]).map(n=>`<li>${n}</li>`).join('')}</ul><div class="alt-line"><div><b>Cheaper alternative:</b> ${alt.name||''} · <b>${alt.price||''}</b></div>${alt.url?`<a href="${alt.url}" target="_blank">Compare</a>`:''}</div><div class="store-links">${links}</div><div class="action-strip">${(ai||d.quota_limited)?'<button onclick="snapAndCheck(1)">Retry AI Estimate</button>':''}<button onclick="saved.unshift(last.d);localStorage.setItem('ps_saved',JSON.stringify(saved.slice(0,50)));status.textContent='Saved locally.'">Save Item</button></div>`}
+result.innerHTML=`${d.warning?`<div class="warn">${d.warning}</div>`:''}<div class="res-head"><strong style="font-size:22px">${d.item_name||'Item'}</strong></div><div class="price-row"><div class="price-hero">${d.exact_price||'—'}</div><span class="deal-pill">${d.deal_tag||'Fair Price'}</span></div><p class="para">${d.summary_paragraph||''}</p><div class="spec-strip"><b>Specs &amp; Fit:</b> ${d.specs_fit||''}</div><ul class="notes-list">${(d.notes||[]).map(n=>`<li>${n}</li>`).join('')}</ul>${alt.url?`<a class="alt-btn" href="${alt.url}" target="_blank"><span><b>Cheaper alternative:</b> ${alt.name||''} · <b>${alt.price||''}</b></span><span>Compare</span></a>`:''}<div class="store-links">${links}</div><div class="action-strip">${(ai||d.quota_limited)?'<button onclick="snapAndCheck(1)">Retry AI Estimate</button>':''}<button onclick="saved.unshift(last.d);localStorage.setItem('ps_saved',JSON.stringify(saved.slice(0,50)));status.textContent='Saved locally.'">Save Item</button></div>`}
 function renderHist(){historyList.innerHTML=(saved.length?`<div><b>Saved (${saved.length})</b>`+saved.map(x=>`<div>★ ${x.item_name} (${x.exact_price||''})</div>`).join('')+'</div>':'')+(hist.length?hist.map(x=>`<div>• ${x.item_name} (${x.exact_price||''})</div>`).join(''):'No scans yet.')}
 </script></body></html>"""
 
