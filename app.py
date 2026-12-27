@@ -6,7 +6,7 @@ from google import genai
 from google.genai import types
 
 app = Flask(__name__)
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 TTL = int(os.environ.get("PRICESNAP_CACHE_TTL", "21600"))
 CACHE: dict[str, tuple[float, dict]] = {}
 
@@ -18,7 +18,7 @@ HUBS = {
     "tech": [("JB Hi-Fi (AU)", -33.872, 151.206, "https://www.jbhifi.com.au/search?query={q}"), ("Officeworks (AU)", -33.876, 151.205, "https://www.officeworks.com.au/shop/officeworks/search?q={q}"), ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}"), ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}")],
     "general": [("Google Shopping AU", None, None, "https://www.google.com/search?tbm=shop&q={q}"), ("Amazon AU", None, None, "https://www.amazon.com.au/s?k={q}"), ("eBay AU", None, None, "https://www.ebay.com.au/sch/i.html?_nkw={q}"), ("Kmart AU", None, None, "https://www.kmart.com.au/search/?text={q}")],
 }
-DEFAULTS = {"pharmacy": (12, "Generic / Store-brand", 7), "gunpla": (55, "Entry / HG kit bundle", 32), "electronics": (22, "Generic breakout pack", 11), "phone": (999, "Refurbished / previous-gen phone", 699), "tech": (140, "Refurbished prev-gen", 95), "general": (25, "Plain everyday version", 14)}
+DEFAULTS = {"pharmacy": "Generic / Store-brand", "gunpla": "Entry / HG kit bundle", "electronics": "Generic breakout pack", "phone": "Refurbished / previous-gen phone", "tech": "Refurbished prev-gen", "general": "Plain everyday version"}
 RES = {"pharmacy": re.compile(r"\b(balm|paw\s*paw|lip|cream|lotion|sunscreen|pharmacy|vitamin|ozanic|lucas)\b", re.I), "gunpla": re.compile(r"\b(gundam|gunpla|bandai|hg|rg|mg|pg|zaku|nippers)\b", re.I), "electronics": re.compile(r"\b(esp32|esp8266|arduino|resistor|led|breadboard|sensor|buzzer|pcb|solder)\b", re.I), "phone": re.compile(r"\b(iphone|galaxy\s*s|pixel|smartphone|mobile\s*phone|handset)\b", re.I), "tech": re.compile(r"\b(ipad|macbook|laptop|headphones|earbuds|monitor|ssd|keyboard|mouse|switch)\b", re.I)}
 
 def detect_hub(text, cat):
@@ -31,11 +31,12 @@ def km(lat1, lon1, lat2, lon2):
     a = math.sin(math.radians(lat2 - lat1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
     return round(12742 * math.asin(math.sqrt(a)), 1)
 
-def price_str(val, curr, fallback):
+def price_str(val, curr):
     if isinstance(val, (int, float)) and not isinstance(val, bool): n = float(val)
     else:
         m = re.search(r"(\d+(?:\.\d+)?)", str(val or "").replace(",", ""))
-        n = float(m.group(1)) if m else float(fallback)
+        if not m: return "—"
+        n = float(m.group(1))
     return f"{curr} ${int(n) if n.is_integer() else round(n, 2)}"
 
 def stores_for(query, cat, niche, lat, lng):
@@ -48,10 +49,10 @@ def stores_for(query, cat, niche, lat, lng):
     rows.sort(key=lambda x: (x["distance_km"] is None, x["distance_km"] or 9e9))
     return hub, rows
 
-def alt_for(hub, curr, parsed):
-    _, def_name, def_alt_price = DEFAULTS[hub]
-    name = (parsed.get("cheaper_alternative_name") or def_name).strip()
-    return {"name": name, "price": price_str(parsed.get("cheaper_alternative_price"), curr, def_alt_price), "url": f"https://www.google.com/search?tbm=shop&q={quote_plus(name + ' ' + curr)}"}
+def alt_for(hub, curr, parsed, ai_used):
+    name = (parsed.get("cheaper_alternative_name") or DEFAULTS[hub]).strip()
+    alt_price = price_str(parsed.get("cheaper_alternative_price"), curr) if ai_used else "—"
+    return {"name": name, "price": alt_price, "url": f"https://www.google.com/search?tbm=shop&q={quote_plus(name + ' ' + curr)}"}
 
 @lru_cache(maxsize=1)
 def client():
@@ -72,8 +73,7 @@ def lookup():
     key = hashlib.sha256(f"{cat}|{niche.lower()}|{q.lower()}|{curr}|{cond.lower()}".encode()).hexdigest()
     cached = CACHE.get(key)
     p = cached[1] if cached else {}
-    def_p = DEFAULTS[hub][0]
-    return jsonify({"hub": hub, "cached": bool(cached and time.time() - cached[0] < TTL), "warning": "", "item_name": p.get("item_name") or q, "confidence": p.get("confidence") or "Text Hub Match", "deal_tag": p.get("deal_tag") or f"{cond} Check", "exact_price": p.get("exact_price") or price_str(def_p, curr, def_p), "summary_paragraph": p.get("summary_paragraph") or f"Routed {q} ({cond}) to {hub} storefronts.", "specs_fit": p.get("specs_fit") or "Verify storage, model, and condition before buying.", "notes": p.get("notes") or ["Check seller warranty and returns.", "Compare local pickup vs shipping."], "cheaper_alternative": alt_for(hub, curr, p), "nearby_stores": stores})
+    return jsonify({"hub": hub, "ai_used": bool(p.get("ai_used")), "cached": bool(cached and time.time() - cached[0] < TTL), "warning": "", "item_name": p.get("item_name") or q, "confidence": p.get("confidence") or "Text Hub Match", "deal_tag": p.get("deal_tag") or f"{cond} Check", "exact_price": p.get("exact_price") or "—", "summary_paragraph": p.get("summary_paragraph") or f"Routed {q} ({cond}) to {hub} storefronts. Tap AI Estimate for model-specific pricing.", "specs_fit": p.get("specs_fit") or "Verify storage, model, and condition before buying.", "notes": p.get("notes") or ["Check seller warranty and returns.", "Compare local pickup vs shipping."], "cheaper_alternative": alt_for(hub, curr, p, bool(p.get("ai_used"))), "nearby_stores": stores})
 
 @app.post("/api/analyze")
 def analyze():
@@ -104,14 +104,12 @@ def analyze():
     except Exception as e:
         err = str(e)
         quota = "429" in err or "RESOURCE_EXHAUSTED" in err
-        return jsonify({"quota_limited": quota, "cached": False, "warning": "Quota hit (429). Retry AI." if quota else err[:140], "hub": hub, "item_name": q or "Needs Model Check", "confidence": "Low", "deal_tag": "Retry AI", "exact_price": "—", "summary_paragraph": "AI could not finish this scan. Type the model name or retry.", "specs_fit": "Confirm exact variant and fit before buying.", "notes": ["Check buyer reviews.", "Compare pickup vs shipping."], "cheaper_alternative": alt_for(hub, curr, {}), "nearby_stores": stores}), 200
+        return jsonify({"quota_limited": quota, "ai_used": False, "cached": False, "warning": err[:180], "hub": hub, "item_name": q or "Needs Model Check", "confidence": "Low", "deal_tag": "Retry AI", "exact_price": "—", "summary_paragraph": "AI did not return a price. Fix GEMINI_MODEL/quota or use the store links below.", "specs_fit": "Confirm exact variant and fit before buying.", "notes": ["Check buyer reviews.", "Compare pickup vs shipping."], "cheaper_alternative": alt_for(hub, curr, {}, False), "nearby_stores": stores}), 200
     name = (p.get("item_name") or q or "Identified Item").strip()
     conf = str(p.get("confidence") or "Medium")
-    if not img and not q: conf = "Low"
     low_conf = conf.lower().startswith("low")
     hub, stores = stores_for(name, cat, niche, opt_float(d.get("lat")), opt_float(d.get("lng")))
-    def_p = DEFAULTS[hub][0]
-    res = {"quota_limited": False, "cached": False, "warning": "", "hub": hub, "item_name": "Needs Model Check" if low_conf else name, "confidence": conf, "deal_tag": "Needs Model Check" if low_conf else (p.get("deal_tag") or "Fair Price"), "exact_price": "—" if low_conf else price_str(p.get("exact_price"), curr, def_p), "summary_paragraph": p.get("summary_paragraph") or "", "specs_fit": p.get("specs_fit") or "Verify exact variant and fit.", "notes": (p.get("notes") if isinstance(p.get("notes"), list) else ["Check buyer reviews."])[:3], "cheaper_alternative": alt_for(hub, curr, p), "nearby_stores": stores}
+    res = {"quota_limited": False, "ai_used": True, "cached": False, "warning": "", "hub": hub, "item_name": "Needs Model Check" if low_conf else name, "confidence": conf, "deal_tag": "Needs Model Check" if low_conf else (p.get("deal_tag") or "Fair Price"), "exact_price": "—" if low_conf else price_str(p.get("exact_price"), curr), "summary_paragraph": p.get("summary_paragraph") or "", "specs_fit": p.get("specs_fit") or "Verify exact variant and fit.", "notes": (p.get("notes") if isinstance(p.get("notes"), list) else ["Check buyer reviews."])[:3], "cheaper_alternative": alt_for(hub, curr, p, not low_conf), "nearby_stores": stores}
     CACHE[key] = (time.time(), res)
     return jsonify(res)
 
@@ -278,8 +276,8 @@ async function snapAndCheck(ai){const t=query.value.trim();if(!t&&!file){status.
 function finish(d,ai,skip){status.textContent='';if(d.error){result.innerHTML=`<div class="warn">${d.error}</div>`;return}last={d,ai};if(!skip){hist.unshift(d);hist=hist.slice(0,30);localStorage.setItem('ps_hist',JSON.stringify(hist));updHist()}
 const links=(d.nearby_stores||[]).map(s=>{const dist=showDist?(s.distance_km!=null?`${s.distance_km} km`:'Online'):'Link';const map=s.maps_url?` · <a href="${s.maps_url}" target="_blank">Map</a>`:'';return `<a class="store-link-btn" href="${s.url}" target="_blank"><span>${s.store}</span><span class="muted" style="font-size:12px">${dist}${map}</span></a>`}).join('');
 const alt=d.cheaper_alternative||{};
-result.innerHTML=`${d.warning?`<div class="warn">${d.warning}</div>`:''}<div class="res-head"><strong style="font-size:22px">${d.item_name||'Item'}</strong></div><div class="price-row"><div class="price-hero">${d.exact_price||'—'}</div><span class="deal-pill">${d.deal_tag||'Fair Price'}</span></div><p class="para">${d.summary_paragraph||''}</p><div class="spec-strip"><b>Specs &amp; Fit:</b> ${d.specs_fit||''}</div><ul class="notes-list">${(d.notes||[]).map(n=>`<li>${n}</li>`).join('')}</ul>${alt.url?`<a class="alt-btn" href="${alt.url}" target="_blank"><span><b>Cheaper alternative:</b> ${alt.name||''} · <b>${alt.price||''}</b></span><span>Compare</span></a>`:''}<div class="store-links">${links}</div><div class="action-strip">${(ai||d.quota_limited)?'<button onclick="snapAndCheck(1)">Retry AI Estimate</button>':''}<button onclick="saved.unshift(last.d);localStorage.setItem('ps_saved',JSON.stringify(saved.slice(0,50)));status.textContent='Saved locally.'">Save Item</button></div>`}
-function renderHist(){historyList.innerHTML=(saved.length?`<div><b>Saved (${saved.length})</b>`+saved.map(x=>`<div>★ ${x.item_name} (${x.exact_price||''})</div>`).join('')+'</div>':'')+(hist.length?hist.map(x=>`<div>• ${x.item_name} (${x.exact_price||''})</div>`).join(''):'No scans yet.')}
+result.innerHTML=`${d.warning?`<div class="warn">${d.warning}</div>`:''}<div class="res-head"><strong style="font-size:22px">${d.item_name||'Item'}</strong></div><div class="price-row"><div class="price-hero">${d.exact_price||'—'}</div><span class="deal-pill">${d.deal_tag||'Fair Price'}</span></div><p class="para">${d.summary_paragraph||''}</p><div class="spec-strip"><b>Specs &amp; Fit:</b> ${d.specs_fit||''}</div><ul class="notes-list">${(d.notes||[]).map(n=>`<li>${n}</li>`).join('')}</ul>${alt.url?`<a class="alt-btn" href="${alt.url}" target="_blank"><span><b>Cheaper alternative:</b> ${alt.name||''} · <b>${alt.price||'—'}</b></span><span>Compare</span></a>`:''}<div class="store-links">${links}</div><div class="action-strip">${(ai||d.quota_limited)?'<button onclick="snapAndCheck(1)">Retry AI Estimate</button>':''}<button onclick="saved.unshift(last.d);localStorage.setItem('ps_saved',JSON.stringify(saved.slice(0,50)));status.textContent='Saved locally.'">Save Item</button></div>`}
+function renderHist(){historyList.innerHTML=(saved.length?`<div><b>Saved (${saved.length})</b>`+saved.map(x=>`<div>★ ${x.item_name} (${x.exact_price||'—'})</div>`).join('')+'</div>':'')+(hist.length?hist.map(x=>`<div>• ${x.item_name} (${x.exact_price||'—'})</div>`).join(''):'No scans yet.')}
 </script></body></html>"""
 
 @app.get("/")
@@ -287,4 +285,3 @@ def index():
     return render_template_string(HTML)
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5050")))
